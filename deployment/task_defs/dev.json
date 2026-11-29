@@ -77,7 +77,16 @@
       ],
       "dnsSearchDomains": null,
       "environmentFiles": null,
-      "logConfiguration": null,
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/pephub-dev",
+          "awslogs-region": "us-east-1",
+          "awslogs-stream-prefix": "pephub-dev",
+          "mode": "non-blocking",
+          "max-buffer-size": "4m"
+        }
+      },
       "entryPoint": null,
       "command": null,
       "linuxParameters": null,
