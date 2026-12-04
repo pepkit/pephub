@@ -24,7 +24,7 @@ export const ApiKeyView = () => {
   return (
     <div className="d-flex flex-column p-2">
       <div>
-        <h5 className="fw-bold">Active keys:</h5>
+        <h5 className="fw-bold">Active access tokens:</h5>
         {testKeys && testKeys.length > 0 ? (
           testKeys.map((key, index) => (
             <div key={index} className="d-flex justify-content-between border border-dark shadow-sm p-1 rounded mb-1">
@@ -66,7 +66,7 @@ export const ApiKeyView = () => {
             </div>
           ))
         ) : (
-          <div className="text-muted text-sm">No active keys. You can create a new API key below.</div>
+          <div className="text-muted text-sm">No active tokens. You can create a new PEPhub access token below.</div>
         )}
       </div>
       <div className="my-2 border-top"></div>
@@ -82,7 +82,7 @@ export const ApiKeyView = () => {
             ) : (
               <Fragment>
                 <i className="bi bi-plus-circle me-2"></i>
-                Create new API key
+                Create new access token
               </Fragment>
             )}
           </button>

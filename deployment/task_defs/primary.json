@@ -106,7 +106,16 @@
       "entryPoint": null,
       "command": null,
       "linuxParameters": null,
-      "environment": null,
+      "environment": [
+        {
+          "name": "PEPHUB_CLIENT_IP_HEADER",
+          "value": "X-Real-IP"
+        },
+        {
+          "name": "PEPHUB_LIMITS_MODE",
+          "value": "report"
+        }
+      ],
       "resourceRequirements": null,
       "ulimits": null,
       "dnsServers": null,

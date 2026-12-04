@@ -11,13 +11,13 @@ logging.getLogger("pephub").setLevel(logging.INFO)
 logging.getLogger("pepdbagent").setLevel(logging.INFO)
 logging.getLogger("peprs").setLevel(logging.ERROR)
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from slowapi.errors import RateLimitExceeded
 
 from ._version import __version__ as server_v
+from .access.admit import admit
+from .access.settings import get_settings
 from .const import ALL_VERSIONS, PKG_NAME, TAGS_METADATA
-from .limiter import _custom_rate_limit_exceeded_handler, limiter
 from .routers.api.v1.base import api as api_base
 from .routers.api.v1.namespace import namespace as api_namespace
 from .routers.api.v1.namespace import namespaces as api_namespaces
@@ -35,6 +35,8 @@ for name in ("uvicorn", "uvicorn.access", "pepdbagent"):
     logging.getLogger(name).handlers.clear()
     logging.getLogger(name).propagate = True
 
+get_settings()  # a bad limits setting stops the boot, not the first call
+
 # build server
 app = FastAPI(
     title=PKG_NAME,
@@ -42,6 +44,8 @@ app = FastAPI(
     docs_url="/api/v1/docs",
     version=server_v,
     openapi_tags=TAGS_METADATA,
+    # Resolves the caller and applies API limits on every route.
+    dependencies=[Depends(admit)],
 )
 
 # import logfire
@@ -52,11 +56,6 @@ app = FastAPI(
 #
 # # logfire.instrument_fastapi(app)
 
-# rate limiting
-
-app.state.limiter = limiter
-app.add_exception_handler(RateLimitExceeded, _custom_rate_limit_exceeded_handler)
-
 # CORS is required for the validation HTML SPA to work externally
 origins = ["*"]
 app.add_middleware(
@@ -65,6 +64,8 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    # The website is on another origin and can read it only when exposed.
+    expose_headers=["Retry-After"],
 )
 
 # build routes

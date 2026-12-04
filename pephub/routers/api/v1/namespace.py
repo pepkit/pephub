@@ -5,7 +5,16 @@ from typing import List, Literal, Optional, Union
 
 import peprs
 from dotenv import load_dotenv
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+)
 from fastapi.responses import JSONResponse
 from pepdbagent import PEPDatabaseAgent
 from pepdbagent.const import DEFAULT_LIMIT_INFO
@@ -28,6 +37,7 @@ from typing_extensions import Annotated
 from ....const import (
     ARCHIVE_URL_PATH,
     DEFAULT_TAG,
+    MAX_LIST_LIMIT,
 )
 from ....dependencies import (
     get_db,
@@ -85,8 +95,8 @@ def get_namespace(
 def get_namespace_projects(
     namespace: str,
     agent: PEPDatabaseAgent = Depends(get_db),
-    limit: int = 10,
-    offset: int = 0,
+    limit: int = Query(10, ge=0, le=MAX_LIST_LIMIT),
+    offset: int = Query(0, ge=0),
     query: str = None,
     tag: str = None,
     admin_list: List[str] = Depends(get_namespace_access_list),
@@ -397,8 +407,8 @@ def remove_from_stars(
 )
 def get_namespace_information(
     request: Request,
-    page: int = 0,
-    page_size: int = DEFAULT_LIMIT_INFO,
+    page: int = Query(0, ge=0),
+    page_size: int = Query(DEFAULT_LIMIT_INFO, ge=1, le=MAX_LIST_LIMIT),
     order_by: Literal[
         "number_of_projects",
         "number_of_schemas",

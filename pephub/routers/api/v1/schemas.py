@@ -6,7 +6,7 @@ import yaml
 import yaml.parser
 import yaml.scanner
 from dotenv import load_dotenv
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import JSONResponse, PlainTextResponse
 from pepdbagent import PEPDatabaseAgent
 from pepdbagent.exceptions import (
@@ -25,6 +25,7 @@ from pepdbagent.models import (
 )
 from starlette.responses import Response
 
+from ....const import MAX_LIST_LIMIT
 from ....dependencies import (
     get_db,
     verify_user_can_write_namespace,
@@ -45,8 +46,8 @@ schemas = APIRouter(prefix="/api/v1/schemas", tags=["schemas"])
 @schemas.get("", response_model=SchemaSearchResult)
 def get_all_schemas(
     query: Optional[str] = None,
-    page: Optional[int] = 0,
-    page_size: Optional[int] = 100,
+    page: int = Query(0, ge=0),
+    page_size: int = Query(100, ge=1, le=MAX_LIST_LIMIT),
     order_by: Literal["name", "update_date"] = "update_date",
     order_desc: bool = False,
     agent: PEPDatabaseAgent = Depends(get_db),
@@ -73,8 +74,8 @@ def get_schemas_in_namespace(
     maintainer: Optional[str] = None,
     lifecycle_stage: Optional[str] = None,
     # latest_version: Optional[str] = None,
-    page: Optional[int] = 0,
-    page_size: Optional[int] = 100,
+    page: int = Query(0, ge=0),
+    page_size: int = Query(100, ge=1, le=MAX_LIST_LIMIT),
     agent: PEPDatabaseAgent = Depends(get_db),
     order_by: Literal["name", "update_date"] = "update_date",
     order_desc: bool = False,
@@ -273,8 +274,8 @@ def get_schema_versions(
     schema_name: str,
     query: Optional[str] = "",
     tag: Optional[str] = None,
-    page: Optional[int] = 0,
-    page_size: Optional[int] = 100,
+    page: int = Query(0, ge=0),
+    page_size: int = Query(100, ge=1, le=MAX_LIST_LIMIT),
     agent: PEPDatabaseAgent = Depends(get_db),
 ):
     """

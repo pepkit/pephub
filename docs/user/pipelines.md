@@ -31,3 +31,5 @@ for sample in pep['items']:
 
 This is a simple example, but you can see how you can use the PEP to manage your samples and easily integrate them into your workflows. You can use the PEPhub API to get the PEP and then iterate over the samples to run your commands.
 
+This example sends no token, so it works only for a public PEP and counts against the limits for callers who are not signed in (60 calls a minute per IP address). To read a private PEP, or for higher limits, send a PEPhub token: `requests.get(pep_url, headers={"Authorization": f"Bearer {token}"})`. See [API limits](limits.md).
+

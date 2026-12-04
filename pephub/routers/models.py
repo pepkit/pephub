@@ -2,8 +2,10 @@ from typing import Dict, List, Optional, Union
 
 from pepdbagent.const import DEFAULT_TAG
 from pepdbagent.models import ListOfNamespaceInfo, Namespace, UpdateItems
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from qdrant_client.models import ScoredPoint
+
+from ..const import MAX_SEARCH_LIMIT, MAX_SEARCH_QUERY_LENGTH
 
 
 class ProjectOptional(UpdateItems):
@@ -16,9 +18,9 @@ class ProjectOptional(UpdateItems):
 
 
 class SearchQuery(BaseModel):
-    query: str
-    limit: Optional[int] = 100
-    offset: Optional[int] = 0
+    query: str = Field(max_length=MAX_SEARCH_QUERY_LENGTH)
+    limit: int = Field(100, ge=0, le=MAX_SEARCH_LIMIT)
+    offset: int = Field(0, ge=0)
     # score_threshold: Optional[float] = DEFAULT_QDRANT_SCORE_THRESHOLD
 
 
@@ -68,6 +70,16 @@ class GitHubAppConfig(BaseModel):
 
 class JWTDeviceTokenResponse(BaseModel):
     jwt_token: str
+    refresh_token: Optional[str] = None
+
+
+class RefreshTokenRequest(BaseModel):
+    refresh_token: str
+
+
+class RefreshTokenResponse(BaseModel):
+    jwt_token: str
+    refresh_token: str
 
 
 class ProjectRawModel(BaseModel):

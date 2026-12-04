@@ -1,5 +1,6 @@
 // react query stuff
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { AxiosError } from 'axios';
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 import 'bootstrap-icons/font/bootstrap-icons.css';
 // css
@@ -37,7 +38,8 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       refetchOnWindowFocus: false,
-      retry: 1,
+      // retry once, but never after a 429: that only adds to the count
+      retry: (failureCount, error) => (error as AxiosError)?.response?.status !== 429 && failureCount < 1,
     },
   },
 });

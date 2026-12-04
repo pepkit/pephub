@@ -2,6 +2,7 @@ import axios from 'axios';
 
 import { SearchHit } from '../../types';
 import { NamespaceHit } from '../components/search/search-results';
+import { authHeader } from '../utils/auth-header';
 
 const API_HOST = import.meta.env.VITE_API_HOST || '';
 const API_BASE = `${API_HOST}/api/v1`;
@@ -43,7 +44,7 @@ export const search = (
           offset: offset,
           score_threshold: scoreThreshold,
         },
-        { headers: { Authorization: `Bearer ${token}` } },
+        { headers: authHeader(token) },
       )
       .then((res) => res.data);
   }

@@ -3,10 +3,9 @@ import os
 from secrets import token_hex
 from typing import Any, Dict, List, Optional, Union
 
-import jwt
 from cachetools import TTLCache, cached
 from dotenv import load_dotenv
-from fastapi import Depends, Header, Query
+from fastapi import Depends, Header, Query, Request
 from fastapi.exceptions import HTTPException
 from fastapi.security import HTTPBearer
 from pepdbagent import PEPDatabaseAgent
@@ -18,6 +17,7 @@ from qdrant_client import QdrantClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from .access.caller import caller_for
 from .const import (
     DEFAULT_POSTGRES_DB,
     DEFAULT_POSTGRES_HOST,
@@ -28,11 +28,9 @@ from .const import (
     DEFAULT_QDRANT_HOST,
     DEFAULT_QDRANT_PORT,
     DENSE_ENCODER_MODEL,
-    JWT_SECRET,
     PKG_NAME,
     SPARSE_ENCODER_MODEL,
 )
-from .developer_keys import dev_key_handler
 from .embedding import (
     Encoder,
     EncoderConfigError,
@@ -199,33 +197,16 @@ def get_db() -> PEPDatabaseAgent:
     return agent
 
 
-def read_authorization_header(authorization: str = Header(None)) -> Union[dict, None]:
+def read_authorization_header(
+    request: Request, authorization: str = Header(None)
+) -> Union[dict, None]:
     """
-    Reads and decodes a JWT, returning the decoded variables.
+    The signed-in user's token claims, or None for an anonymous caller.
 
-    :param Authorization: JWT provided via FastAPI injection from the API cookie.
+    The caller is resolved once per request by ``access.admit``.
+    ``authorization`` is listed only so the API reference shows the header.
     """
-    if authorization is None:
-        return None
-    else:
-        authorization = authorization.replace("Bearer ", "")
-    try:
-        # Python jwt.decode verifies content as well so this is safe.
-        # check last 5 chars
-        if dev_key_handler.is_key_bad(authorization[-5:]):
-            raise HTTPException(401, "JWT has been revoked")
-        session_info = jwt.decode(authorization, JWT_SECRET, algorithms=["HS256"])
-    except jwt.exceptions.InvalidSignatureError as e:
-        _LOGGER_PEPHUB.error(e)
-        return None
-    except jwt.exceptions.DecodeError as e:
-        _LOGGER_PEPHUB.error(e)
-        return None
-    except jwt.exceptions.ExpiredSignatureError as e:
-        # raise HTTPException(status_code=401, detail="JWT has expired")
-        _LOGGER_PEPHUB.error(e)
-        return None
-    return session_info
+    return caller_for(request).session
 
 
 def get_organizations_from_session_info(
