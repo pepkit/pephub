@@ -2,6 +2,10 @@
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) and [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) format.
 
+## Unreleased
+- `EMBEDDING_MODE=tei` is renamed to `EMBEDDING_MODE=remote`; the old name no longer works. New settings `EMBEDDING_TIMEOUT` and `EMBEDDING_QUERY_TIMEOUT` limit how long PEPhub waits for the embedding server
+- Search embeddings go through one shared client, `pephub/_vendor/embedclient`, in both modes
+
 ## [0.17.0] - 24-11-2026
 - Fixed a security hole: anyone could delete a public PEP without signing in. Deleting a PEP now needs write access to its namespace
 - PEPhub can now get search embeddings from an embedding server (`EMBEDDING_MODE=tei`), which saves about 1.2 GB of memory. The default still loads the models in PEPhub. `HF_MODEL` is renamed to `EMBEDDING_DENSE_MODEL`
