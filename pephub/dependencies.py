@@ -34,11 +34,10 @@ from .const import (
 )
 from .developer_keys import dev_key_handler
 from .embedding import (
+    EmbedEncoder,
     Encoder,
     EncoderConfigError,
     EncoderUnavailable,
-    LocalEncoder,
-    TEIEncoder,
 )
 from .routers.models import ForkRequest
 
@@ -99,27 +98,26 @@ qdrant = initialize_qdrant_client()
 def initialize_encoder() -> Encoder:
     """
     Build the query encoder from the EMBEDDING_* settings. EMBEDDING_MODE=local
-    (the default) loads the models in this process; EMBEDDING_MODE=tei calls TEI
-    servers instead. Either way, the models must be the ones the Qdrant index was
-    built with.
+    (the default) loads the models in this process; EMBEDDING_MODE=remote
+    calls embedding servers instead. Either way, the models
+    must be the ones the Qdrant index was built with.
     """
     mode = os.environ.get("EMBEDDING_MODE", "local").strip().lower()
-    dense_model = os.environ.get("EMBEDDING_DENSE_MODEL") or DENSE_ENCODER_MODEL
-    sparse_model = os.environ.get("EMBEDDING_SPARSE_MODEL") or SPARSE_ENCODER_MODEL
-    if mode == "local":
-        return LocalEncoder(dense_model, sparse_model)
-    if mode == "tei":
-        dense_url = os.environ.get("EMBEDDING_DENSE_URL")
-        if not dense_url:
-            raise EncoderConfigError("EMBEDDING_MODE=tei requires EMBEDDING_DENSE_URL")
-        return TEIEncoder(
-            dense_url=dense_url,
-            dense_model=dense_model,
-            sparse_url=os.environ.get("EMBEDDING_SPARSE_URL") or None,
-            sparse_model=sparse_model,
-            api_key=os.environ.get("EMBEDDING_API_KEY") or None,
+    if mode not in ("local", "remote"):
+        raise EncoderConfigError(
+            f"Unknown EMBEDDING_MODE '{mode}'. Use 'local' or 'remote'."
         )
-    raise EncoderConfigError(f"Unknown EMBEDDING_MODE '{mode}'. Use 'local' or 'tei'.")
+    dense_url = os.environ.get("EMBEDDING_DENSE_URL") or None
+    if mode == "remote" and not dense_url:
+        raise EncoderConfigError("EMBEDDING_MODE=remote requires EMBEDDING_DENSE_URL")
+    return EmbedEncoder(
+        dense_model=os.environ.get("EMBEDDING_DENSE_MODEL") or DENSE_ENCODER_MODEL,
+        sparse_model=os.environ.get("EMBEDDING_SPARSE_MODEL") or SPARSE_ENCODER_MODEL,
+        mode=mode,
+        dense_url=dense_url,
+        sparse_url=os.environ.get("EMBEDDING_SPARSE_URL") or None,
+        api_key=os.environ.get("EMBEDDING_API_KEY") or None,
+    )
 
 
 def build_encoder(qdrant: Union[QdrantClient, None]) -> Union[Encoder, None]:
@@ -401,7 +399,7 @@ def verify_user_can_fork(
 
 def get_encoder() -> Union[Encoder, None]:
     """
-    Return the query encoder (local models or a TEI server), or None when
+    Return the query encoder (local models or embedding servers), or None when
     Qdrant is disabled
     """
     return encoder

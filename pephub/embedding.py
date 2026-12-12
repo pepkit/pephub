@@ -1,23 +1,34 @@
 """
 Query encoders for semantic search.
 
-``LocalEncoder`` loads the models in this process. ``TEIEncoder`` calls servers
-that speak the Hugging Face Text Embeddings Inference (TEI) API, one base URL per
-model. The ML libraries are only imported inside ``LocalEncoder``, so
-``EMBEDDING_MODE=tei`` never loads fastembed, sentence-transformers or torch.
+``EmbedEncoder`` is the one adapter over the vendored ``EmbedClient``. In remote
+mode it calls servers that speak the Hugging Face Text Embeddings Inference (TEI)
+API, one base URL per model. In local mode it loads the models in this process:
+dense with fastembed (``max_length=512``) and sparse with sentence-transformers'
+``SparseEncoder``. The ML libraries are imported only when a local model loads,
+so remote mode never loads fastembed, sentence-transformers or torch.
 """
 
 import logging
+import os
 from typing import List, Optional, Protocol
 
-import httpx
 from qdrant_client.models import SparseVector
 
+from ._vendor.embedclient import (
+    EmbedClient,
+    EmbedConfigError,
+    EmbedError,
+    EmbedInputError,
+    EmbedModelMismatch,
+    EmbedUnavailable,
+)
 from .const import PKG_NAME
 
 _LOGGER = logging.getLogger(PKG_NAME)
 
-TIMEOUT = 10  # seconds
+DEFAULT_TIMEOUT = 10  # seconds for one request, retries included
+DENSE_MAX_LENGTH = 512  # tokens; what the index was built with
 
 
 class EncoderError(Exception):
@@ -25,7 +36,11 @@ class EncoderError(Exception):
 
 
 class EncoderConfigError(EncoderError):
-    """Bad settings, missing ML libraries, a rejected API key, or the wrong model."""
+    """Bad settings, missing ML libraries, a rejected API key, or the wrong route."""
+
+
+class EncoderModelMismatch(EncoderConfigError):
+    """The server or local model is not the one the Qdrant index was built with."""
 
 
 class EncoderUnavailable(EncoderError):
@@ -48,155 +63,127 @@ class Encoder(Protocol):
     def describe(self) -> str: ...
 
 
-class LocalEncoder(Encoder):
-    """Embed queries with models loaded in this process."""
-
-    has_sparse = True
-
-    def __init__(self, dense_model: str, sparse_model: str):
-        try:
-            from fastembed.embedding import TextEmbedding
-            from sentence_transformers import SparseEncoder
-        except ImportError as e:
-            raise EncoderConfigError(
-                f"EMBEDDING_MODE=local needs fastembed and sentence-transformers ({e}). "
-                "Install requirements/requirements-embed-local.txt, "
-                "or set EMBEDDING_MODE=tei."
-            ) from e
-        self.dense_name = dense_model
-        self.sparse_name = sparse_model
-        self.dense_model = TextEmbedding(model_name=dense_model, max_length=512)
-        self.sparse_model = SparseEncoder(sparse_model)
-
-    def embed_dense(self, text: str) -> List[float]:
-        return list(list(self.dense_model.embed(text))[0])
-
-    def embed_sparse(self, text: str) -> SparseVector:
-        result = self.sparse_model.encode(text).coalesce()
-        return SparseVector(
-            indices=result.indices().tolist()[0],
-            values=result.values().tolist(),
-        )
-
-    def check(self) -> None:
-        pass
-
-    def describe(self) -> str:
-        return f"local dense={self.dense_name}, sparse={self.sparse_name}"
+def _map_errors(fn, *args):
+    """Call fn, raising the matching Encoder error for any embedclient error."""
+    try:
+        return fn(*args)
+    except EmbedModelMismatch as e:  # before EmbedConfigError, its parent
+        raise EncoderModelMismatch(str(e)) from e
+    except EmbedConfigError as e:
+        raise EncoderConfigError(str(e)) from e
+    except EmbedInputError as e:
+        raise EncoderInputError(str(e)) from e
+    except EmbedUnavailable as e:  # includes EmbedQuotaExceeded
+        raise EncoderUnavailable(str(e)) from e
+    except EmbedError as e:
+        raise EncoderError(str(e)) from e
 
 
-class TEIEncoder(Encoder):
+def _env_seconds(name: str) -> Optional[float]:
+    raw = (os.environ.get(name) or "").strip()
+    if not raw:
+        return None
+    try:
+        return float(raw)
+    except ValueError as e:
+        raise EncoderConfigError(f"{name} must be a number, got {raw!r}") from e
+
+
+def _timeout() -> float:
+    return _env_seconds("EMBEDDING_TIMEOUT") or DEFAULT_TIMEOUT
+
+
+class EmbedEncoder(Encoder):
     """
-    Embed queries by calling TEI servers. The constructor does no network I/O;
-    call ``check()`` at startup to confirm the servers run the expected models.
+    Embed queries with a dense and an optional sparse ``EmbedClient``. The
+    constructor does no network I/O and loads no model; call ``check()`` at
+    startup to confirm the servers (or local models) are the expected ones.
+
+    ``mode`` is ``"remote"`` (needs ``dense_url``; ``sparse_url`` turns on sparse)
+    or ``"local"`` (sparse always on).
     """
 
     def __init__(
         self,
-        dense_url: str,
         dense_model: str,
+        sparse_model: str,
+        mode: str = "remote",
+        dense_url: Optional[str] = None,
         sparse_url: Optional[str] = None,
-        sparse_model: Optional[str] = None,
         api_key: Optional[str] = None,
-        timeout: float = TIMEOUT,
-        transport: Optional[httpx.BaseTransport] = None,
     ):
-        headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
-
-        def client(url: str) -> httpx.Client:
-            return httpx.Client(
-                base_url=url, headers=headers, timeout=timeout, transport=transport
+        self.mode = mode
+        timeout = _timeout()
+        # An empty key sends no key. The constructor is used rather than from_env,
+        # which drops None arguments (max_input_length=None, expected_dtype=None).
+        common = dict(
+            mode=mode,
+            api_key=api_key or "",
+            timeout=timeout,
+            query_timeout=_env_seconds("EMBEDDING_QUERY_TIMEOUT"),
+        )
+        self._dense = _map_errors(
+            lambda: EmbedClient(
+                dense_model,
+                kind="dense",
+                url=dense_url,
+                # a remote server may truncate elsewhere; check() warns instead
+                max_input_length=None,
+                max_length=DENSE_MAX_LENGTH,
+                **common,
             )
-
-        self.dense_url = dense_url.rstrip("/")
-        self.dense_model = dense_model
-        self._dense_http = client(self.dense_url)
-        self.sparse_url = sparse_url.rstrip("/") if sparse_url else None
-        self.sparse_model = sparse_model
-        self._sparse_http = client(self.sparse_url) if self.sparse_url else None
+        )
+        self._sparse: Optional[EmbedClient] = None
+        if mode == "local" or sparse_url:
+            self._sparse = _map_errors(
+                lambda: EmbedClient(
+                    sparse_model,
+                    kind="sparse",
+                    url=sparse_url,
+                    local_engine="sentence-transformers",
+                    # a quantized server is allowed; check() warns instead
+                    expected_dtype=None,
+                    **common,
+                )
+            )
 
     @property
     def has_sparse(self) -> bool:
-        return self._sparse_http is not None
-
-    @staticmethod
-    def _request(client: httpx.Client, method: str, path: str, body=None):
-        url = str(client.base_url).rstrip("/") + path
-        try:
-            resp = client.request(method, path, json=body)
-        except httpx.HTTPError as e:
-            raise EncoderUnavailable(f"{url} unreachable: {e!r}") from e
-        if resp.status_code in (401, 403):
-            raise EncoderConfigError(f"{url} rejected the API key (EMBEDDING_API_KEY)")
-        if resp.status_code in (400, 413, 422):
-            raise EncoderInputError(f"{url} rejected the query: {resp.text[:300]}")
-        if not resp.is_success:
-            raise EncoderUnavailable(
-                f"{url} returned {resp.status_code}: {resp.text[:300]}"
-            )
-        try:
-            return resp.json()
-        except ValueError as e:
-            raise EncoderUnavailable(f"{url} sent a reply that is not JSON") from e
+        return self._sparse is not None
 
     def embed_dense(self, text: str) -> List[float]:
-        data = self._request(
-            self._dense_http, "POST", "/embed", {"inputs": text, "truncate": True}
-        )
-        try:
-            (vector,) = data
-        except (TypeError, ValueError) as e:
-            raise EncoderUnavailable(f"{self.dense_url}/embed sent a bad reply") from e
-        return vector
+        return _map_errors(self._dense.embed_query, text)
 
     def embed_sparse(self, text: str) -> Optional[SparseVector]:
-        if self._sparse_http is None:
+        if self._sparse is None:
             return None
-        data = self._request(
-            self._sparse_http,
-            "POST",
-            "/embed_sparse",
-            {"inputs": text, "truncate": True},
-        )
-        try:
-            (terms,) = data
-            return SparseVector(
-                indices=[t["index"] for t in terms], values=[t["value"] for t in terms]
-            )
-        except (TypeError, ValueError, KeyError) as e:
-            raise EncoderUnavailable(
-                f"{self.sparse_url}/embed_sparse sent a bad reply"
-            ) from e
-
-    def _check_server(self, client: httpx.Client, expected: str, kind: str) -> None:
-        url = str(client.base_url).rstrip("/")
-        info = self._request(client, "GET", "/info")
-        model_id = info.get("model_id")
-        if expected not in (model_id, info.get("served_model_name")):
-            raise EncoderConfigError(
-                f"{kind} server at {url} serves '{model_id}', expected '{expected}'"
-            )
-        # a TEI server started without --pooling splade serves the right model
-        # but returns the wrong kind of vector
-        pooling = info.get("model_type", {}).get("embedding", {}).get("pooling")
-        if kind == "sparse" and pooling not in (None, "splade"):
-            raise EncoderConfigError(
-                f"sparse server at {url} uses {pooling} pooling, not splade"
-            )
-        dtype = info.get("model_dtype")
-        if dtype and dtype != "float32":
-            _LOGGER.warning(
-                f"{kind} server at {url} runs '{model_id}' as {dtype}; search "
-                f"results will differ from the float32 model the index was built with"
-            )
+        (vector,) = _map_errors(self._sparse.embed_sparse, [text])
+        return SparseVector(indices=list(vector.indices), values=list(vector.values))
 
     def check(self) -> None:
-        self._check_server(self._dense_http, self.dense_model, "dense")
-        if self._sparse_http is not None:
-            self._check_server(self._sparse_http, self.sparse_model, "sparse")
+        infos = {"dense": _map_errors(self._dense.check)}
+        if self._sparse is not None:
+            infos["sparse"] = _map_errors(self._sparse.check)
+        if self.mode != "remote":
+            return
+        notes = []
+        for kind, info in infos.items():
+            if info.dtype and info.dtype != "float32":
+                notes.append(f"{kind} runs as {info.dtype}, not float32")
+            if kind == "dense" and info.max_input_length not in (
+                None,
+                DENSE_MAX_LENGTH,
+            ):
+                notes.append(
+                    f"dense truncates at {info.max_input_length} tokens, "
+                    f"not {DENSE_MAX_LENGTH}"
+                )
+        if notes:
+            _LOGGER.warning(
+                "Embedding server differs from the model the index was built "
+                "with; search results will differ: " + "; ".join(notes)
+            )
 
     def describe(self) -> str:
-        sparse = (
-            f"{self.sparse_url} ({self.sparse_model})" if self.has_sparse else "off"
-        )
-        return f"tei dense={self.dense_url} ({self.dense_model}), sparse={sparse}"
+        sparse = self._sparse.describe() if self._sparse else "off"
+        return f"dense={self._dense.describe()}, sparse={sparse}"

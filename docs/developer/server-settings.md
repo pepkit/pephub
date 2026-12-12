@@ -29,6 +29,8 @@ Server settings are supplied through environment variables. You may choose to ma
     - [`EMBEDDING_DENSE_URL`](#embedding_dense_url)
     - [`EMBEDDING_SPARSE_URL`](#embedding_sparse_url)
     - [`EMBEDDING_API_KEY`](#embedding_api_key)
+    - [`EMBEDDING_TIMEOUT`](#embedding_timeout)
+    - [`EMBEDDING_QUERY_TIMEOUT`](#embedding_query_timeout)
 
 ## General
 
@@ -114,7 +116,7 @@ Coming soon...
 
 ## Search embeddings
 
-Semantic search turns each query into a dense vector and a sparse vector. They must come from the same models that built the Qdrant index. PEPhub can load the models itself (`local` mode), or ask a server that speaks the Hugging Face [Text Embeddings Inference](https://github.com/huggingface/text-embeddings-inference) (TEI) API (`tei` mode). TEI mode saves about 1.2 GB of memory.
+Semantic search turns each query into a dense vector and a sparse vector. They must come from the same models that built the Qdrant index. PEPhub can load the models itself (`local` mode), or ask a server that speaks the Hugging Face [Text Embeddings Inference](https://github.com/huggingface/text-embeddings-inference) (TEI) API (`remote` mode). Remote mode saves about 1.2 GB of memory.
 
 Local mode needs the ML libraries, which are in their own requirements file. The Docker images include them, unless you build with `--build-arg LOCAL_EMBED=false`:
 
@@ -126,13 +128,13 @@ When Qdrant is enabled, PEPhub checks the setup at startup. It stops if a server
 
 ### `EMBEDDING_MODE`
 
-- Description: `local` loads the models in PEPhub; `tei` gets the vectors from TEI servers
+- Description: `local` loads the models in PEPhub; `remote` gets the vectors from embedding servers that speak the TEI API
 - Required: No
 - Default Value: `local`
 
 ### `EMBEDDING_DENSE_MODEL`
 
-- Description: Dense model. Local mode loads it; TEI mode checks that the server serves it
+- Description: Dense model. Local mode loads it; remote mode checks that the server serves it
 - Required: No
 - Default Value: `sentence-transformers/all-MiniLM-L6-v2`
 
@@ -144,15 +146,27 @@ When Qdrant is enabled, PEPhub checks the setup at startup. It stops if a server
 
 ### `EMBEDDING_DENSE_URL`
 
-- Description: TEI mode: base URL of the dense model server, for example `https://embeddings.example.org/tei/all-MiniLM-L6-v2`
-- Required: In TEI mode
+- Description: Remote mode: base URL of the dense model server, for example `https://embeddings.example.org/tei/all-MiniLM-L6-v2`
+- Required: In remote mode
 
 ### `EMBEDDING_SPARSE_URL`
 
-- Description: TEI mode: base URL of the sparse model server, for example `https://embeddings.example.org/tei/splade-pp-en-v2`. Needed when the Qdrant collection has sparse vectors
-- Required: In TEI mode, for hybrid search
+- Description: Remote mode: base URL of the sparse model server, for example `https://embeddings.example.org/tei/splade-pp-en-v2`. Needed when the Qdrant collection has sparse vectors
+- Required: In remote mode, for hybrid search
 
 ### `EMBEDDING_API_KEY`
 
-- Description: TEI mode: key sent as `Authorization: Bearer <key>`
+- Description: Remote mode: key sent as `Authorization: Bearer <key>`
 - Required: No
+
+### `EMBEDDING_TIMEOUT`
+
+- Description: Remote mode: seconds one request may take, retries included
+- Required: No
+- Default Value: `10`
+
+### `EMBEDDING_QUERY_TIMEOUT`
+
+- Description: Remote mode: seconds one search query may take to embed (never more than `EMBEDDING_TIMEOUT`)
+- Required: No
+- Default Value: `5`

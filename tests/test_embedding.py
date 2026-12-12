@@ -1,9 +1,9 @@
 """
-Search embeddings from a TEI server (EMBEDDING_MODE=tei), and the startup checks
-that make sure the vectors match the Qdrant index. No network or database needed.
+The pephub adapter over the vendored EmbedClient: error mapping, the startup checks
+that make sure the vectors match the Qdrant index, and local vectors that match
+what pephub computed before. No network or database needed.
 """
 
-import json
 import os
 import subprocess
 import sys
@@ -13,11 +13,14 @@ import httpx
 import pytest
 from qdrant_client.models import SparseVector
 
+from pephub._vendor import embedclient
+from pephub._vendor.embedclient import _client
 from pephub.embedding import (
+    EmbedEncoder,
     EncoderConfigError,
     EncoderInputError,
+    EncoderModelMismatch,
     EncoderUnavailable,
-    TEIEncoder,
 )
 
 # one TEI base URL per model
@@ -62,30 +65,46 @@ def fake_tei(seen, info=INFO):
     return handler
 
 
+@pytest.fixture(autouse=True)
+def clean_client(monkeypatch):
+    for name in list(os.environ):
+        if name.startswith("EMBEDDING_"):
+            monkeypatch.delenv(name)
+    monkeypatch.setattr(_client, "_sleep", lambda s: None)
+    embedclient.reset_connections()
+    yield
+    monkeypatch.setattr(_client, "_TRANSPORT", None)
+    embedclient.reset_connections()
+
+
 def make(handler):
-    return TEIEncoder(
-        dense_url=DENSE_URL,
+    _client._TRANSPORT = httpx.MockTransport(handler)
+    return EmbedEncoder(
         dense_model=DENSE_MODEL,
-        sparse_url=SPARSE_URL,
         sparse_model=SPARSE_MODEL,
+        mode="remote",
+        dense_url=DENSE_URL,
+        sparse_url=SPARSE_URL,
         api_key="ems_test",
-        transport=httpx.MockTransport(handler),
     )
 
 
 def test_embed_dense_and_sparse():
     seen = []
     enc = make(fake_tei(seen))
+    assert enc.has_sparse
     assert enc.embed_dense("lung cancer") == DENSE
     assert enc.embed_sparse("lung cancer") == SparseVector(
         indices=[5, 42], values=[0.7, 1.3]
     )
-    assert [str(r.url) for r in seen] == [
-        DENSE_URL + "/embed",
-        SPARSE_URL + "/embed_sparse",
-    ]
     assert all(r.headers["authorization"] == "Bearer ems_test" for r in seen)
-    assert json.loads(seen[0].content) == {"inputs": "lung cancer", "truncate": True}
+
+
+def test_no_sparse_url_means_no_sparse():
+    _client._TRANSPORT = httpx.MockTransport(fake_tei([]))
+    enc = EmbedEncoder(DENSE_MODEL, SPARSE_MODEL, "remote", DENSE_URL, api_key="k")
+    assert not enc.has_sparse
+    assert enc.embed_sparse("q") is None
 
 
 def reply(status, body=b""):
@@ -104,8 +123,6 @@ def refuse(request):
         (reply(413), EncoderInputError),
         (reply(500), EncoderUnavailable),
         (refuse, EncoderUnavailable),
-        (reply(200, b"not json"), EncoderUnavailable),
-        (reply(200, b"[]"), EncoderUnavailable),
     ],
 )
 def test_dense_errors(handler, error):
@@ -113,18 +130,13 @@ def test_dense_errors(handler, error):
         make(handler).embed_dense("q")
 
 
-def test_bad_sparse_reply():
+def test_check_passes():
+    make(fake_tei([])).check()
+
+
+def test_check_unreachable_is_unavailable():
     with pytest.raises(EncoderUnavailable):
-        make(reply(200, b'[[{"idx": 1}]]')).embed_sparse("q")
-
-
-def test_check_passes_and_warns_on_int8(caplog):
-    info = dict(INFO)
-    sparse_path = "/tei/splade-pp-en-v2/info"
-    info[sparse_path] = dict(INFO[sparse_path], model_dtype="int8")
-    with caplog.at_level("WARNING", logger="pephub"):
-        make(fake_tei([], info)).check()
-    assert "int8" in caplog.text
+        make(refuse).check()
 
 
 @pytest.mark.parametrize(
@@ -140,8 +152,73 @@ def test_check_passes_and_warns_on_int8(caplog):
 def test_check_rejects_wrong_model(path, change):
     info = dict(INFO)
     info[path] = dict(INFO[path], **change)
-    with pytest.raises(EncoderConfigError):
+    with pytest.raises(EncoderModelMismatch) as e:
         make(fake_tei([], info)).check()
+    assert isinstance(e.value, EncoderConfigError)
+
+
+def test_check_warns_once_on_int8_and_short_truncation(caplog):
+    info = dict(INFO)
+    info["/tei/splade-pp-en-v2/info"] = dict(
+        INFO["/tei/splade-pp-en-v2/info"], model_dtype="int8"
+    )
+    info["/tei/all-MiniLM-L6-v2/info"] = dict(
+        INFO["/tei/all-MiniLM-L6-v2/info"], max_input_length=256
+    )
+    with caplog.at_level("WARNING", logger="pephub"):
+        make(fake_tei([], info)).check()
+    assert len(caplog.records) == 1
+    assert "int8" in caplog.text and "256" in caplog.text
+
+
+def test_check_is_quiet_when_server_matches(caplog):
+    with caplog.at_level("WARNING", logger="pephub"):
+        make(fake_tei([])).check()
+    assert not caplog.records
+
+
+def test_timeout_env(monkeypatch):
+    monkeypatch.setenv("EMBEDDING_TIMEOUT", "7")
+    monkeypatch.setenv("EMBEDDING_QUERY_TIMEOUT", "3")
+    enc = make(fake_tei([]))
+    assert (enc._dense.timeout, enc._dense.query_timeout) == (7, 3)
+
+
+def local_models_available():
+    try:
+        from fastembed.embedding import TextEmbedding
+        from sentence_transformers import SparseEncoder
+
+        TextEmbedding(model_name=DENSE_MODEL, max_length=512)
+        SparseEncoder(SPARSE_MODEL)
+    except Exception:
+        return False
+    return True
+
+
+@pytest.mark.skipif(not local_models_available(), reason="local models not available")
+def test_local_vectors_match_the_old_local_encoder():
+    """The vectors pephub's old LocalEncoder made, computed here the old way."""
+    from fastembed.embedding import TextEmbedding
+    from sentence_transformers import SparseEncoder
+
+    text = "lung cancer RNA-seq samples"
+    old_dense = list(
+        list(TextEmbedding(model_name=DENSE_MODEL, max_length=512).embed(text))[0]
+    )
+    old_sparse = SparseEncoder(SPARSE_MODEL).encode(text).coalesce()
+    old = dict(zip(old_sparse.indices().tolist()[0], old_sparse.values().tolist()))
+
+    enc = EmbedEncoder(DENSE_MODEL, SPARSE_MODEL, mode="local")
+    enc.check()
+    assert enc.has_sparse
+    assert enc.embed_dense(text) == pytest.approx(
+        [float(x) for x in old_dense], abs=1e-6
+    )
+    new = enc.embed_sparse(text)
+    assert dict(zip(new.indices, new.values)) == pytest.approx(
+        {i: v for i, v in old.items() if v != 0}, abs=1e-6
+    )
 
 
 @pytest.fixture(scope="module")
@@ -195,7 +272,7 @@ def test_build_encoder(deps, monkeypatch):
         assert deps.build_encoder(fake_qdrant()) is enc
 
 
-def test_tei_mode_does_not_import_ml_libs():
+def test_remote_mode_does_not_import_ml_libs():
     # a fresh interpreter, so imports from other tests don't count
     code = """
 import sys
@@ -208,8 +285,9 @@ assert not loaded, loaded
 """
     env = dict(
         os.environ,
-        EMBEDDING_MODE="tei",
+        EMBEDDING_MODE="remote",
         EMBEDDING_DENSE_URL=DENSE_URL,
+        EMBEDDING_API_KEY="k",
         QDRANT_ENABLED="false",
     )
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
