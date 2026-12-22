@@ -10,6 +10,8 @@ from pephub.dependencies import get_organizations_from_session_info
 from pephub.helpers import jwt_encode_user_data
 from pephub.main import app
 
+from .conftest import needs_database
+
 
 @pytest.mark.parametrize(
     "session_info, expected",
@@ -24,6 +26,7 @@ def test_orgs_from_token(session_info, expected):
     assert get_organizations_from_session_info(session_info) == expected
 
 
+@needs_database
 def test_token_without_orgs_can_use_routes():
     client = TestClient(app)
     token = jwt_encode_user_data({"login": "alice", "id": 1})

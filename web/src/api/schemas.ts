@@ -2,6 +2,7 @@ import axios from 'axios';
 
 import { constructSchemaQueryFromPaginationParams } from '../utils/etc';
 import { PaginationResult } from '../../types';
+import { authHeader } from '../utils/auth-header';
 
 const API_HOST = import.meta.env.VITE_API_HOST || '';
 const API_BASE = `${API_HOST}/api/v1`;
@@ -155,7 +156,7 @@ export const createNewSchema = async (
       release_notes: releaseNotes,
       lifecycle_stage: lifecycleStage,
     },
-    { headers: { Authorization: `Bearer ${jwt || 'NOTAUTHORIZED'}` } },
+    { headers: authHeader(jwt) },
   );
   return data;
 };
@@ -198,7 +199,7 @@ export const createNewSchemaFiles = async (
     formData,
     { 
       headers: { 
-        'Authorization': `Bearer ${jwt || 'NOTAUTHORIZED'}`,
+        ...authHeader(jwt),
         'Content-Type': 'multipart/form-data'  // Let Axios set the correct boundary
       } 
     },
@@ -209,7 +210,7 @@ export const createNewSchemaFiles = async (
 export const deleteSchema = async (namespace: string, name: string, jwt: string | null) => {
   const url = `${API_BASE}/schemas/${namespace}/${name}`;
   const { data } = await axios.delete<DeleteSchemaResponse>(url, {
-    headers: { Authorization: `Bearer ${jwt || 'NOTAUTHORIZED'}` },
+    headers: authHeader(jwt),
     params: {
       schema: name
     }
@@ -235,7 +236,7 @@ export const updateSchema = async (
     maintainers: maintainers || '',
     lifecycle_stage: lifecycleStage || ''
   }, {
-    headers: { Authorization: `Bearer ${jwt || 'NOTAUTHORIZED'}` },
+    headers: authHeader(jwt),
   });
   return data;
 };
@@ -262,7 +263,7 @@ export const createSchemaVersion = async (
       version: version || '0.1.0',
       release_notes: releaseNotes,
     },
-    { headers: { Authorization: `Bearer ${jwt || 'NOTAUTHORIZED'}` } },
+    { headers: authHeader(jwt) },
   );
   return data;
 };
@@ -297,7 +298,7 @@ export const createSchemaVersionFiles = async (
     formData,
     { 
       headers: { 
-        'Authorization': `Bearer ${jwt || 'NOTAUTHORIZED'}`,
+        ...authHeader(jwt),
         'Content-Type': 'multipart/form-data'  // Let Axios set the correct boundary
       } 
     },
@@ -326,7 +327,7 @@ export const updateSchemaVersion = async (
       schema_value: schemaValue,
       release_notes: releaseNotes,
     },
-    { headers: { Authorization: `Bearer ${jwt || 'NOTAUTHORIZED'}` } },
+    { headers: authHeader(jwt) },
   );
   return data;
 };
@@ -341,7 +342,7 @@ export const deleteSchemaVersion = async (
   const { data } = await axios.delete<DeleteSchemaResponse>(
     url,
     { 
-      headers: { Authorization: `Bearer ${jwt || 'NOTAUTHORIZED'}` },
+      headers: authHeader(jwt),
       params: {
         schema_name: schemaName,
         semantic_version: version,

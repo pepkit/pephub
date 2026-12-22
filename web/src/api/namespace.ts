@@ -3,6 +3,7 @@ import YAML from 'yaml';
 
 import { BiggestNamespaceResults, Project, ProjectAnnotation, Sample, PaginationResult } from '../../types';
 import { constructQueryFromPaginationParams } from '../utils/etc';
+import { authHeader } from '../utils/auth-header';
 
 const API_HOST = import.meta.env.VITE_API_HOST || '';
 const API_BASE = `${API_HOST}/api/v1`;
@@ -107,7 +108,7 @@ export const getNamespaceProjects = (
     return axios.get<NamespaceProjectsResponse>(url).then((res) => res.data);
   } else {
     return axios
-      .get<NamespaceProjectsResponse>(url, { headers: { Authorization: `Bearer ${token}` } })
+      .get<NamespaceProjectsResponse>(url, { headers: authHeader(token) })
       .then((res) => res.data);
   }
 };
@@ -126,7 +127,7 @@ export const getNamespaceStars = (
       .then((data) => data.results);
   } else {
     return axios
-      .get<StarsResponse>(url, { headers: { Authorization: `Bearer ${token}` } })
+      .get<StarsResponse>(url, { headers: authHeader(token) })
       .then((res) => res.data)
       .then((data) => data.results);
   }
@@ -170,7 +171,7 @@ export const submitProjectFiles = (
   return axios
     .post<ProjectSubmissionResponse>(url, formData, {
       headers: {
-        Authorization: `Bearer ${token}`,
+        ...authHeader(token),
         'Content-Type': 'multipart/form-data',
       },
     })
@@ -220,7 +221,7 @@ export const submitProjectJSON = (
       },
       {
         headers: {
-          Authorization: `Bearer ${token}`,
+          ...authHeader(token),
           'Content-Type': 'application/json',
         },
       },
@@ -271,7 +272,7 @@ export const submitPop = (
       },
       {
         headers: {
-          Authorization: `Bearer ${token}`,
+          ...authHeader(token),
           'Content-Type': 'application/json',
         },
       },
@@ -299,7 +300,7 @@ export const starProject = (
       },
       {
         headers: {
-          Authorization: `Bearer ${token}`,
+          ...authHeader(token),
           'Content-Type': 'application/json',
         },
       },
@@ -320,7 +321,7 @@ export const removeStar = (
   return axios
     .delete<RemoveStarResponse>(url, {
       headers: {
-        Authorization: `Bearer ${token}`,
+        ...authHeader(token),
         'Content-Type': 'application/json',
       },
       data: {
@@ -344,7 +345,7 @@ export const deleteAllPepsFromNamespace = (namespace: string, token: string | nu
   const url = `${API_BASE}/namespaces/${namespace}`;
   return axios.delete<DeleteAllPepsResponse>(url, {
     headers: {
-      Authorization: `Bearer ${token || 'NOTAUTHORIZED'}`,
+      ...authHeader(token),
     },
   });
 };

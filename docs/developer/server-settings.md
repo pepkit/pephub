@@ -31,6 +31,7 @@ Server settings are supplied through environment variables. You may choose to ma
     - [`EMBEDDING_API_KEY`](#embedding_api_key)
     - [`EMBEDDING_TIMEOUT`](#embedding_timeout)
     - [`EMBEDDING_QUERY_TIMEOUT`](#embedding_query_timeout)
+  - [API limits](#api-limits)
 
 ## General
 
@@ -170,3 +171,20 @@ When Qdrant is enabled, PEPhub checks the setup at startup. It stops if a server
 - Description: Remote mode: seconds one search query may take to embed (never more than `EMBEDDING_TIMEOUT`)
 - Required: No
 - Default Value: `5`
+
+## API limits
+
+PEPhub limits API calls per minute and per day: per IP address for callers who are not signed in, and per GitHub login for signed-in callers (see [API limits](../user/limits.md)). The counts live in the server's memory, so PEPhub must run exactly one worker; with more, each would allow the full limit. Counts start over when the server restarts. A call is counted when it arrives, so a call that fails still counts.
+
+| Env var | Default | Meaning |
+|---|---|---|
+| `PEPHUB_LIMITS_MODE` | `enforce` | `off`: no limits. `report`: log each call that would be refused, and refuse nothing. `enforce`: refuse with 429. Sign-in routes have their own limits, which apply in `report` too. An expired token, or one PEPhub did not issue, gets 401 only in `enforce`; in `report` it is logged and treated as no token |
+| `PEPHUB_CLIENT_IP_HEADER` | unset | Header that holds the caller's address, set by the proxy in front of PEPhub (`X-Real-IP`). Unset: the socket peer, which behind a proxy puts every caller in one count |
+| `PEPHUB_ANON_PER_MINUTE` | `60` | Calls per minute per IP address (IPv6 per /64), not signed in |
+| `PEPHUB_ANON_PER_DAY` | `1000` | Calls per day per IP address, not signed in |
+| `PEPHUB_USER_PER_MINUTE` | `300` | Calls per minute per signed-in login |
+| `PEPHUB_USER_PER_DAY` | `5000` | Calls per day per signed-in login |
+| `PEPHUB_ANON_SEARCH_PER_MINUTE` | `10` | Calls to `/api/v1/search/` per minute per IP address, not signed in |
+| `PEPHUB_USER_SEARCH_PER_MINUTE` | `30` | Calls to `/api/v1/search/` per minute per signed-in login |
+
+In `report` mode each call that would be refused logs one line, `limits report: would refuse kind=<anonymous|user> bucket=<tag> limit=<minute|day|search> <method> <path>`, or `kind=invalid_token` for a bad token. The tag is a short hash, the same for one caller all day, so the log can count distinct callers without holding addresses or logins.

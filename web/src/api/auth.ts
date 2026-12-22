@@ -1,5 +1,7 @@
 import axios from 'axios';
 
+import { authHeader } from '../utils/auth-header';
+
 const API_HOST = import.meta.env.VITE_API_HOST || '';
 const AUTH_BASE = `${API_HOST}/auth`;
 const CLIENT_REDIRECT_URL = '/login/success';
@@ -37,7 +39,7 @@ export const getUserApiKeys = async (jwt: string | null) => {
   const url = `${AUTH_BASE}/user/keys`;
   const response = await axios.get<UserApiKeysResponse>(url, {
     headers: {
-      Authorization: `Bearer ${jwt}`,
+      ...authHeader(jwt),
     },
   });
   return response.data;
@@ -53,7 +55,7 @@ export const createNewApiKey = async (jwt: string | null) => {
     {},
     {
       headers: {
-        Authorization: `Bearer ${jwt}`,
+        ...authHeader(jwt),
       },
     },
   );
@@ -68,7 +70,7 @@ export const revokeApiKey = async (jwt: string | null, last_five_chars: string) 
   await axios.delete(url, {
     data: { last_five_chars },
     headers: {
-      Authorization: `Bearer ${jwt}`,
+      ...authHeader(jwt),
     },
   });
 };

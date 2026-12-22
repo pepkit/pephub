@@ -27,7 +27,7 @@ export const useCreateNewApiKey = (createNewKeyProps: CreateNewApiKeyMutationPro
         createNewKeyProps.onKeyCreated(data.key.key);
       }
 
-      toast.success('API key successfully created.');
+      toast.success('Access token created.');
 
       queryClient.invalidateQueries({
         queryKey: [user.login, 'api-keys'],

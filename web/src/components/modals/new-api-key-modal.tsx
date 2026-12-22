@@ -25,13 +25,13 @@ export const NewApiKeyModal = (props: Props) => {
       }}
     >
       <Modal.Header closeButton>
-        <h1 className="modal-title fs-5">Success! Here is your new API key.</h1>
+        <h1 className="modal-title fs-5">Your new PEPhub access token</h1>
       </Modal.Header>
       <Modal.Body>
         <h5>About your new key:</h5>
         <p className="text-muted">
-          This is your new API key. Please copy it now, as it will not be shown again. You can use this key to access
-          the API from your scripts or other applications.
+          Copy it now: it will not be shown again. Send it as <code>Authorization: Bearer &lt;token&gt;</code> to use
+          the PEPhub API as yourself from scripts and CI jobs, with the signed-in limits.
         </p>
         <div className="p-1 border border-dark rounded pb-4 shadow-sm">
           <pre className="text-wrap text-xs">

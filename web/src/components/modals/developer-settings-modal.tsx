@@ -27,7 +27,7 @@ export const DeveloperSettingsModal = (props: Props) => {
             <ListGroup defaultActiveKey="#link1">
               <ListGroup.Item action onClick={() => setView('api-keys')}>
                 <i className="bi bi-key me-1"></i>
-                API Keys
+                Access tokens
               </ListGroup.Item>
               <ListGroup.Item action onClick={() => setView('account')}>
                 <i className="bi bi-person me-1"></i>

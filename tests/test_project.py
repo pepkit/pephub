@@ -11,6 +11,10 @@ from fastapi.testclient import TestClient
 from pephub.helpers import jwt_encode_user_data
 from pephub.main import app
 
+from .conftest import needs_database
+
+pytestmark = needs_database
+
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 NAMESPACE = "pephub-test"
 NAME = "frogs"

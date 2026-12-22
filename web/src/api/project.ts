@@ -9,6 +9,7 @@ import {
   ProjectViewAnnotation,
   Sample,
 } from '../../types';
+import { authHeader } from '../utils/auth-header';
 
 const API_HOST = import.meta.env.VITE_API_HOST || '';
 const API_BASE = `${API_HOST}/api/v1`;
@@ -103,7 +104,7 @@ export const getProject = (
   if (!token) {
     return axios.get<Project>(url).then((res) => res.data);
   } else {
-    return axios.get<Project>(url, { headers: { Authorization: `Bearer ${token}` } }).then((res) => res.data);
+    return axios.get<Project>(url, { headers: authHeader(token) }).then((res) => res.data);
   }
 };
 
@@ -117,7 +118,7 @@ export const getProjectAnnotation = (
   if (!token) {
     return axios.get<ProjectAnnotation>(url).then((res) => res.data);
   } else {
-    return axios.get<ProjectAnnotation>(url, { headers: { Authorization: `Bearer ${token}` } }).then((res) => res.data);
+    return axios.get<ProjectAnnotation>(url, { headers: authHeader(token) }).then((res) => res.data);
   }
 };
 
@@ -128,7 +129,7 @@ export const getMultiProjectAnnotation = (registry_paths: string[], token: strin
     return axios.get<MultiProjectResponse>(url).then((res) => res.data);
   } else {
     return axios
-      .get<MultiProjectResponse>(url, { headers: { Authorization: `Bearer ${token}` } })
+      .get<MultiProjectResponse>(url, { headers: authHeader(token) })
       .then((res) => res.data);
   }
 };
@@ -144,7 +145,7 @@ export const getSampleTable = (
     return axios.get<SampleTableResponse>(url).then((res) => res.data);
   } else {
     return axios
-      .get<SampleTableResponse>(url, { headers: { Authorization: `Bearer ${token}` } })
+      .get<SampleTableResponse>(url, { headers: authHeader(token) })
       .then((res) => res.data);
   }
 };
@@ -160,7 +161,7 @@ export const getSubsampleTable = (
     return axios.get<SampleTableResponse>(url).then((res) => res.data);
   } else {
     return axios
-      .get<SampleTableResponse>(url, { headers: { Authorization: `Bearer ${token}` } })
+      .get<SampleTableResponse>(url, { headers: authHeader(token) })
       .then((res) => res.data);
   }
 };
@@ -176,7 +177,7 @@ export const getProjectConfig = (
     return axios.get<ProjectConfigResponse>(url).then((res) => res.data);
   } else {
     return axios
-      .get<ProjectConfigResponse>(url, { headers: { Authorization: `Bearer ${token}` } })
+      .get<ProjectConfigResponse>(url, { headers: authHeader(token) })
       .then((res) => res.data);
   }
 };
@@ -218,7 +219,7 @@ export const forkProject = (
           fork_tag: forkTag || 'default',
           fork_description: forkDescription || '',
         },
-        { headers: { Authorization: `Bearer ${token}` } },
+        { headers: authHeader(token) },
       )
       .then((res) => res.data);
   }
@@ -226,7 +227,7 @@ export const forkProject = (
 
 export const deleteProject = (namespace: string, projectName: string, tag: string = 'default', token: string) => {
   const url = `${API_BASE}/projects/${namespace}/${projectName}?tag=${tag}`;
-  return axios.delete<DeleteProjectResponse>(url, { headers: { Authorization: `Bearer ${token}` } });
+  return axios.delete<DeleteProjectResponse>(url, { headers: authHeader(token) });
 };
 
 export const editProjectMetadata = (
@@ -237,7 +238,7 @@ export const editProjectMetadata = (
   metadata: ProjectUpdateMetadata,
 ) => {
   const url = `${API_BASE}/projects/${namespace}/${projectName}?tag=${tag}`;
-  return axios.patch(url, metadata, { headers: { Authorization: `Bearer ${token}` } });
+  return axios.patch(url, metadata, { headers: authHeader(token) });
 };
 
 export const editProjectConfig = (
@@ -248,7 +249,7 @@ export const editProjectConfig = (
   config: string,
 ) => {
   const url = `${API_BASE}/projects/${namespace}/${projectName}?tag=${tag}`;
-  return axios.patch(url, { project_config_yaml: config }, { headers: { Authorization: `Bearer ${token}` } });
+  return axios.patch(url, { project_config_yaml: config }, { headers: authHeader(token) });
 };
 
 export const editProjectSampleTable = (
@@ -264,7 +265,7 @@ export const editProjectSampleTable = (
     {
       sample_table: sampleTable,
     },
-    { headers: { Authorization: `Bearer ${token}` } },
+    { headers: authHeader(token) },
   );
 };
 
@@ -281,7 +282,7 @@ export const editProjectSubsampleTable = (
     {
       subsample_table: subsampleTable,
     },
-    { headers: { Authorization: `Bearer ${token}` } },
+    { headers: authHeader(token) },
   );
 };
 
@@ -308,7 +309,7 @@ export const editTotalProject = (
     requestBody = { ...requestBody, subsample_tables: [data.subsamples] };
   }
 
-  return axios.patch(url, requestBody, { headers: { Authorization: `Bearer ${token}` } });
+  return axios.patch(url, requestBody, { headers: authHeader(token) });
 };
 
 export const getProjectViews = (
@@ -322,7 +323,7 @@ export const getProjectViews = (
     return axios.get<ProjectViewsResponse>(url).then((res) => res.data);
   } else {
     return axios
-      .get<ProjectViewsResponse>(url, { headers: { Authorization: `Bearer ${token}` } })
+      .get<ProjectViewsResponse>(url, { headers: authHeader(token) })
       .then((res) => res.data);
   }
 };
@@ -339,7 +340,7 @@ export const getView = (
     return axios.get<ProjectViewAnnotation>(url).then((res) => res.data);
   } else {
     return axios
-      .get<ProjectViewAnnotation>(url, { headers: { Authorization: `Bearer ${token}` } })
+      .get<ProjectViewAnnotation>(url, { headers: authHeader(token) })
       .then((res) => res.data);
   }
 };
@@ -355,7 +356,7 @@ export const addProjectView = (
   return axios.post<CreateProjectViewResponse>(
     url,
     params.sampleNames,
-    { headers: { Authorization: `Bearer ${token}` } }
+    { headers: authHeader(token) }
   );
 };
 
@@ -369,14 +370,14 @@ export const deleteProjectView = (
   const url = `${API_BASE}/projects/${namespace}/${projectName}/views/${viewName}?tag=${tag}`;
   return axios.delete<DeleteProjectViewResponse>(
     url, 
-    { headers: { Authorization: `Bearer ${token}` } }
+    { headers: authHeader(token) }
   );
 }; 
 
 export const getProjectAllHistory = (namespace: string, name: string, tag: string, jwt: string | null) => {
   const url = `${API_BASE}/projects/${namespace}/${name}/history?tag=${tag}`;
   return axios
-    .get<ProjectAllHistoryResponse>(url, { headers: { Authorization: `Bearer ${jwt}` } })
+    .get<ProjectAllHistoryResponse>(url, { headers: authHeader(jwt) })
     .then((res) => res.data);
 };
 
@@ -388,7 +389,7 @@ export const getProjectHistory = (
   historyId: number | null,
 ) => {
   const url = `${API_BASE}/projects/${namespace}/${name}/history/${historyId}?tag=${tag}`;
-  return axios.get<ProjectHistory>(url, { headers: { Authorization: `Bearer ${jwt}` } }).then((res) => res.data);
+  return axios.get<ProjectHistory>(url, { headers: authHeader(jwt) }).then((res) => res.data);
 };
 
 export const deleteProjectHistory = (
@@ -399,7 +400,7 @@ export const deleteProjectHistory = (
   historyId: number,
 ) => {
   const url = `${API_BASE}/projects/${namespace}/${name}/history/${historyId}?tag=${tag}`;
-  return axios.delete<DeleteProjectResponse>(url, { headers: { Authorization: `Bearer ${jwt}` } });
+  return axios.delete<DeleteProjectResponse>(url, { headers: authHeader(jwt) });
 };
 
 export const restoreProjectFromHistory = (
@@ -410,7 +411,7 @@ export const restoreProjectFromHistory = (
   historyId: number,
 ) => {
   const url = `${API_BASE}/projects/${namespace}/${name}/history/${historyId}/restore?tag=${tag}`;
-  return axios.post<RestoreProjectFromHistoryResponse>(url, {}, { headers: { Authorization: `Bearer ${jwt}` } });
+  return axios.post<RestoreProjectFromHistoryResponse>(url, {}, { headers: authHeader(jwt) });
 };
 
 export const getStandardizedCols = (
@@ -422,6 +423,6 @@ export const getStandardizedCols = (
 ) => {
   const url = `${API_BASE}/projects/${namespace}/${name}/standardize?schema=${schema}&tag=${tag}`;
   return axios
-    .post<StandardizeColsResponse>(url, { headers: { Authorization: `Bearer ${jwt || 'NO_AUTHORIZATION'}` } })
+    .post<StandardizeColsResponse>(url, { headers: authHeader(jwt) })
     .then((res) => res.data);
 };

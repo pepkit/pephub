@@ -132,6 +132,11 @@ LOG_LEVEL_MAP = {
     "CRITICAL": logging.CRITICAL,
 }
 
+# Most items one call can ask for. The caller pages for more.
+MAX_LIST_LIMIT = 1000  # lists
+MAX_SEARCH_LIMIT = 100  # search
+MAX_SEARCH_QUERY_LENGTH = 1000  # characters
+
 JWT_SECRET = "0" * 64 if os.getenv("PH_DEV_MODE") is not None else token_hex(32)
 JWT_EXPIRATION = 4320  # 3 days in minutes
 JWT_EXPIRATION_SECONDS = JWT_EXPIRATION * 60  # seconds

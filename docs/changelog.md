@@ -5,6 +5,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [0.18.0] - 22-12-2026
 - `EMBEDDING_MODE=tei` is renamed to `EMBEDDING_MODE=remote`; the old name no longer works. New settings `EMBEDDING_TIMEOUT` and `EMBEDDING_QUERY_TIMEOUT` limit how long PEPhub waits for the embedding server
 - Search embeddings go through one shared client, `pephub/_vendor/embedclient`, in both modes
+- The API now has per-minute and per-day limits, five times higher when signed in, and a lower limit for search (`PEPHUB_LIMITS_MODE`, see API limits). A bad or expired token now gets 401 instead of being treated as no token
+- The website no longer sends a placeholder token when signed out, and shows one message when a limit is reached
+- "API keys" on the website are now called PEPhub access tokens
+- List endpoints now return at most 1,000 items per call and search at most 100; a larger `limit` or `page_size` gets 422
+- Command-line sign-in (`/auth/device`) now also returns a refresh token, exchanged at `POST /auth/token/refresh`; a chain of refresh tokens ends 60 days after sign-in. A refresh token stops working when PEPhub restarts; run `peppy phc login` again
+- Fixed a security hole: HTML in a sample table cell ran in the browser of anyone viewing the table. Cells are now shown as plain text, and a cell holding 0 is no longer blank
 
 ## [0.17.0] - 24-11-2026
 - Fixed a security hole: anyone could delete a public PEP without signing in. Deleting a PEP now needs write access to its namespace
