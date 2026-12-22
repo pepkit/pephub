@@ -162,7 +162,10 @@ export const SampleTable = (props: Props) => {
           } else {
             td.style.fontWeight = 'normal';
           }
-          td.innerHTML = `<div class="truncated">${value || ''}</div>`;
+          const cell = document.createElement('div');
+          cell.className = 'truncated';
+          cell.textContent = value ?? '';
+          td.replaceChildren(cell);
           td.addEventListener('click', function (event) {
             const innerDiv = td.querySelector('.truncated');
             if (innerDiv && event.target === innerDiv) {
