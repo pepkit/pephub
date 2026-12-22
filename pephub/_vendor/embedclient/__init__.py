@@ -1,4 +1,4 @@
-# embedclient 1.2.0 (vendored). Do not edit this copy: edit the source and
+# embedclient 1.4.0 (vendored). Do not edit this copy: edit the source and
 # re-vendor with the source repo's scripts/vendor_embedclient.py.
 """One client for a text and region embedding service.
 
@@ -18,7 +18,7 @@ from ._errors import (
     EmbedUnavailable,
 )
 
-__version__ = "1.2.0"
+__version__ = "1.4.0"
 
 __all__ = [
     "EmbedClient",

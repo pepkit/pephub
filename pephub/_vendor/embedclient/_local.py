@@ -1,4 +1,4 @@
-# embedclient 1.2.0 (vendored). Do not edit this copy: edit the source and
+# embedclient 1.4.0 (vendored). Do not edit this copy: edit the source and
 # re-vendor with the source repo's scripts/vendor_embedclient.py.
 """Local mode: run the model in this process. Heavy imports happen only here, lazily."""
 
@@ -130,25 +130,40 @@ def embed_sparse(
     return [_pairs(sv.indices, sv.values) for sv in m.embed(texts, **kw)]
 
 
-def embed_bed(model: str, data: bytes, pooling: str) -> Any:
-    """One mean vector (``list[float]``) or one vector per region (``list[list[float]]``)."""
-    m = load("region", model)
+def embed_bed(model: str, bed: Any, pooling: str, opts: dict | None = None) -> Any:
+    """One mean vector (``list[float]``) or one vector per region (``list[list[float]]``).
+
+    ``bed`` is the file's bytes or a gtars ``RegionSet``. The mean is numpy's
+    float32 mean of the region vectors, which is what geniml's BED2Vec returns;
+    the vectors stay one numpy array (400 bytes a region) until then.
+    """
+    m = load("region", model, opts)
     try:
+        import numpy as np
         from gtars.models import RegionSet
     except ImportError as e:
         raise _missing("gtars", "gtars", e) from e
-    with tempfile.TemporaryDirectory() as tmp:
-        path = os.path.join(tmp, "upload.bed")
-        with open(path, "wb") as f:
-            f.write(data)
-        try:
-            regions = RegionSet(path)
-        except Exception as e:  # gtars raises RuntimeError
-            raise EmbedInputError(f"could not parse the BED file: {e}") from e
-        vectors = [[float(x) for x in v] for v in m.encode(regions)]
-    if not vectors:
+    if isinstance(bed, (bytes, bytearray, memoryview)):
+        with tempfile.TemporaryDirectory() as tmp:
+            # gtars reads a file as gzip by its name
+            gz = bytes(bed[:2]) == b"\x1f\x8b"
+            path = os.path.join(tmp, "upload.bed.gz" if gz else "upload.bed")
+            with open(path, "wb") as f:
+                f.write(bed)
+            try:
+                regions = RegionSet(path)
+            except Exception as e:  # gtars raises RuntimeError
+                text = str(e)
+                if "0 regions found" in text:  # gtars names the temporary file here
+                    raise EmbedInputError("the BED file holds no regions") from e
+                raise EmbedInputError(
+                    f"could not parse the BED file: {text.replace(path, 'the file')}"
+                ) from e
+            vectors = np.asarray(m.encode(regions), dtype=np.float32)
+    else:
+        vectors = np.asarray(m.encode(bed), dtype=np.float32)
+    if not len(vectors):
         raise EmbedInputError("the BED file holds no regions")
     if pooling == "none":
-        return vectors
-    n = len(vectors)
-    return [sum(col) / n for col in zip(*vectors)]
+        return vectors.tolist()
+    return np.mean(vectors, axis=0).tolist()

@@ -157,7 +157,7 @@ class EmbedEncoder(Encoder):
     def embed_sparse(self, text: str) -> Optional[SparseVector]:
         if self._sparse is None:
             return None
-        (vector,) = _map_errors(self._sparse.embed_sparse, [text])
+        vector = _map_errors(self._sparse.embed_sparse_query, text)
         return SparseVector(indices=list(vector.indices), values=list(vector.values))
 
     def check(self) -> None:

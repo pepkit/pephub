@@ -1,4 +1,4 @@
-# embedclient 1.2.0 (vendored). Do not edit this copy: edit the source and
+# embedclient 1.4.0 (vendored). Do not edit this copy: edit the source and
 # re-vendor with the source repo's scripts/vendor_embedclient.py.
 """The errors :class:`EmbedClient` raises. Every one is an :class:`EmbedError`."""
 
@@ -23,7 +23,23 @@ class EmbedModelMismatch(EmbedConfigError):
 
 
 class EmbedInputError(EmbedError):
-    """The server refused this input (400, 413 or 422). Do not retry it unchanged."""
+    """The server refused this input (400, 413 or 422), or the client refused it
+    before sending (for example an empty or unreadable BED file). Do not retry it
+    unchanged.
+
+    ``status`` is the server's HTTP status, or None when the client refused the
+    input itself. ``reason`` is the explanation to show a user: the server's own
+    words (its ``error`` text, without the ``error_type`` label) or a short
+    sentence of the client's. It never holds the service's URL or a local path;
+    ``str(error)`` may, and is for logs.
+    """
+
+    def __init__(
+        self, message: str = "", *, status: int | None = None, reason: str | None = None
+    ):
+        super().__init__(message)
+        self.status = status
+        self.reason = message if reason is None else reason
 
 
 class EmbedUnavailable(EmbedError):

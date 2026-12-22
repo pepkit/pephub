@@ -1,4 +1,4 @@
-# embedclient 1.2.0 (vendored). Do not edit this copy: edit the source and
+# embedclient 1.4.0 (vendored). Do not edit this copy: edit the source and
 # re-vendor with the source repo's scripts/vendor_embedclient.py.
 """``EmbedClient``: one class for dense, sparse and region embeddings."""
 
@@ -41,6 +41,8 @@ _MAX_ATTEMPTS = 8
 _DEFAULT_WAIT_S = 1.0
 _MIN_WAIT_S = 0.5
 _PROBE_TEXT = "embedclient probe"
+#: How long a remembered 401/403/404 stands before the next call asks again.
+_FORGET_FATAL_S = 60.0
 
 # Test seams: the clock, the sleep, and a transport every shared client uses.
 _sleep = time.sleep
@@ -76,8 +78,10 @@ class _Connection:
     http: httpx.Client
     pid: int
     has_key: bool
-    #: Set by 401/403/404: every later call raises it, sending nothing.
+    #: Set by 401/403/404: every call in the next ``_FORGET_FATAL_S`` raises it,
+    #: sending nothing; the first call after that asks the server again.
     fatal: EmbedConfigError | None = None
+    fatal_at: float = 0.0
     #: The server's ``/info`` body, once read.
     info: dict | None = None
     #: Vector size of the first vector this server returned.
@@ -101,8 +105,9 @@ def _new_http(url: str, api_key: str | None) -> httpx.Client:
         max_connections=4, max_keepalive_connections=2, keepalive_expiry=60.0
     )
     # httpx ignores ``limits`` once a transport is given, so the default transport
-    # carries them. retries=1 retries only failed connects, where nothing was sent.
-    transport = _TRANSPORT or httpx.HTTPTransport(retries=1, limits=limits)
+    # carries them. retries=0: _request retries failed connects itself, inside the
+    # caller's deadline (httpcore's own retry would give a second full connect timeout).
+    transport = _TRANSPORT or httpx.HTTPTransport(retries=0, limits=limits)
     logger.info("new HTTP client for %s", url)
     return httpx.Client(
         base_url=url, headers=headers, limits=limits, transport=transport
@@ -122,7 +127,8 @@ def _connection(url: str, api_key: str | None) -> _Connection:
         if (
             conn is not None
         ):  # a forked child must not share sockets; what was learned holds
-            fresh.fatal, fresh.info, fresh.dim = conn.fatal, conn.info, conn.dim
+            fresh.fatal, fresh.fatal_at = conn.fatal, conn.fatal_at
+            fresh.info, fresh.dim = conn.info, conn.dim
         _CONNECTIONS[(url, api_key)] = fresh
         return fresh
 
@@ -168,6 +174,20 @@ def _server_error(resp: httpx.Response) -> str:
     return (resp.text or "")[:300]
 
 
+def _refusal_reason(resp: httpx.Response) -> str:
+    """The server's own explanation of a refused input, safe to show a user: its
+    ``error`` text without the ``error_type`` label, never the URL. A short
+    sentence when the body has none (for example a proxy's HTML page)."""
+    try:
+        payload = resp.json()
+    except ValueError:
+        payload = None
+    error = payload.get("error") if isinstance(payload, dict) else None
+    if isinstance(error, str) and error.strip():
+        return error.strip()
+    return f"the embedding server refused this input ({resp.status_code})"
+
+
 def _header_number(resp: httpx.Response, name: str) -> float | None:
     try:
         value = float(resp.headers.get(name, ""))
@@ -204,10 +224,13 @@ class EmbedClient:
 
     Every call has a time budget, retry waits included: ``timeout`` (default 60 s)
     for one request of at most 64 texts or one BED file, ``query_timeout``
-    (default 5 s, never more than ``timeout``) for :meth:`embed_query`. One
-    HTTP client per process and ``(base_url, api_key)`` is shared by all
-    instances. A rejected key or a wrong route is remembered: later calls raise
-    at once without sending anything.
+    (default 5 s, never more than ``timeout``) for :meth:`embed_query` and
+    :meth:`embed_sparse_query`, and for the first check of a server in
+    ``embed_bed(query=True)``. The first call to a server reads its ``/info``
+    inside that call's budget. One HTTP client per process and
+    ``(base_url, api_key)`` is shared by all instances. A rejected key or a
+    wrong route is remembered for a minute: calls in that minute raise at once
+    without sending anything, and the first one after it asks again.
 
     Local mode only: ``local_engine`` (sparse: ``"fastembed"``, the default, or
     ``"sentence-transformers"``, whose ``model`` is the full repo name),
@@ -430,17 +453,40 @@ class EmbedClient:
         self._need("sparse", "embed_sparse")
         return self._texts(texts, self.timeout)
 
+    def embed_sparse_query(self, text: str) -> SparseVector:
+        """One sparse vector for one text (a search query), with the short query budget."""
+        self._need("sparse", "embed_sparse_query")
+        return self._texts([text], self.query_timeout)[0]
+
     def embed_bed(
-        self, bed: bytes | str | os.PathLike, *, pooling: str = "mean"
+        self,
+        bed: bytes | str | os.PathLike | Any,
+        *,
+        pooling: str = "mean",
+        query: bool = False,
     ) -> list[float] | list[list[float]]:
-        """The vector of one BED file, given as ``bytes`` (plain or gzip) or a path.
+        """The vector of one BED file, given as ``bytes`` (plain or gzip) or a path;
+        in local mode also a gtars ``RegionSet``.
 
         ``pooling="mean"`` returns one vector for the whole set; ``"none"``
         returns one per region, sorted by chromosome and start.
+
+        ``query=True`` is for a BED file a user is waiting on (a search). A
+        server that has not answered yet gets about ``query_timeout`` for its
+        first check, including any wait for another call that is checking it.
+        The upload itself still gets ``timeout``, since a large file takes longer
+        than a text query.
         """
         self._need("region", "embed_bed")
         if pooling not in ("mean", "none"):
             raise EmbedInputError(f"pooling must be 'mean' or 'none', got {pooling!r}")
+        if not isinstance(bed, (bytes, bytearray, memoryview, str, os.PathLike)):
+            # a gtars RegionSet: local mode embeds it as it is
+            if self.mode == "local":
+                return _local.embed_bed(self.model, bed, pooling, self._local_opts)
+            raise EmbedInputError(
+                "a RegionSet is embedded in local mode only; send its BED file"
+            )
         if isinstance(bed, (bytes, bytearray, memoryview)):
             data = bytes(bed)
         else:
@@ -448,18 +494,26 @@ class EmbedClient:
                 with open(bed, "rb") as f:
                     data = f.read()
             except OSError as e:
-                raise EmbedInputError(f"cannot read the BED file {bed!r}: {e}") from e
+                raise EmbedInputError(
+                    f"cannot read the BED file {bed!r}: {e}",
+                    reason="cannot read the BED file"
+                    + (f": {e.strerror}" if e.strerror else ""),
+                ) from e
         if not data:
             raise EmbedInputError("the BED file is empty")
         if self.mode == "local":
-            return _local.embed_bed(self.model, data, pooling)
+            return _local.embed_bed(self.model, data, pooling, self._local_opts)
         conn = self._conn()
-        self._ensure_checked(conn)
+        start = _monotonic()
+        self._ensure_checked(
+            conn, start + (self.query_timeout if query else self.timeout)
+        )
         body = self._request(
             conn,
             "POST",
             "/embed_bed",
             self.timeout,
+            deadline=None if query else start + self.timeout,
             params={"pooling": pooling},
             content=data,
             headers={"Content-Type": "application/octet-stream"},
@@ -506,7 +560,9 @@ class EmbedClient:
                 )
             ]
         conn = self._conn()
-        self._ensure_checked(conn)
+        # the first request's budget covers the first check
+        deadline = _monotonic() + budget
+        self._ensure_checked(conn, deadline)
         size = MAX_BATCH
         server_max = (conn.info or {}).get("max_client_batch_size")
         if isinstance(server_max, int) and server_max > 0:
@@ -514,16 +570,29 @@ class EmbedClient:
         route = "/embed" if self.kind == "dense" else "/embed_sparse"
         out: list = []
         for i in range(0, len(texts), size):
-            out.extend(self._post_texts(conn, route, texts[i : i + size], budget))
+            first = deadline if i == 0 else None
+            out.extend(
+                self._post_texts(conn, route, texts[i : i + size], budget, first)
+            )
         if self.kind == "dense":
             self._note_dim(conn, len(out[0]))
         return out
 
     def _post_texts(
-        self, conn: _Connection, route: str, texts: list[str], budget: float
+        self,
+        conn: _Connection,
+        route: str,
+        texts: list[str],
+        budget: float,
+        deadline: float | None = None,
     ) -> list:
         body = self._request(
-            conn, "POST", route, budget, json={"inputs": texts, "truncate": True}
+            conn,
+            "POST",
+            route,
+            budget,
+            deadline=deadline,
+            json={"inputs": texts, "truncate": True},
         )
         bad = EmbedUnavailable(f"unexpected response shape from {conn.url}{route}")
         if not isinstance(body, list) or len(body) != len(texts):
@@ -560,26 +629,50 @@ class EmbedClient:
 
     @staticmethod
     def _raise_fatal(conn: _Connection) -> None:
-        if conn.fatal is not None:
-            # A fresh instance, so one remembered error does not grow a traceback forever.
-            raise type(conn.fatal)(*conn.fatal.args)
+        if conn.fatal is None:
+            return
+        if _monotonic() - conn.fatal_at >= _FORGET_FATAL_S:
+            # A proxy's 404 or 403 during a redeploy passes: ask again.
+            conn.fatal = None
+            return
+        # A fresh instance, so one remembered error does not grow a traceback forever.
+        raise type(conn.fatal)(*conn.fatal.args)
 
     @staticmethod
     def _remember(conn: _Connection, error: EmbedConfigError) -> EmbedConfigError:
-        conn.fatal = error
+        conn.fatal, conn.fatal_at = error, _monotonic()
         return error
 
-    def _ensure_checked(self, conn: _Connection) -> None:
-        """Read ``/info`` once per connection and check it, before any vector is used."""
+    def _ensure_checked(self, conn: _Connection, deadline: float) -> None:
+        """Read ``/info`` once per connection and check it, before any vector is used.
+
+        The first check counts against the calling request's ``deadline``. Both
+        waiting for another call that is checking the same server and reading
+        ``/info`` (at most 10 s) count, so a call gives up at about the end of its
+        own budget, and calls do not queue one behind another while a server is
+        down.
+        """
         if conn.info is None:
-            with conn.lock:
+            if not conn.lock.acquire(timeout=max(0.0, deadline - _monotonic())):
+                raise EmbedUnavailable(
+                    f"the service at {conn.url} has not answered yet; "
+                    "another call is still checking it"
+                )
+            try:
                 self._raise_fatal(conn)
                 if conn.info is None:
-                    conn.info = self._get_info(conn)
+                    left = deadline - _monotonic()
+                    if left <= 0:
+                        raise EmbedUnavailable(
+                            f"the service at {conn.url} has not answered yet"
+                        )
+                    conn.info = self._get_info(conn, min(_INFO_TIMEOUT_S, left))
+            finally:
+                conn.lock.release()
         self._validate(conn, conn.info)
 
-    def _get_info(self, conn: _Connection) -> dict:
-        body = self._request(conn, "GET", "/info", _INFO_TIMEOUT_S)
+    def _get_info(self, conn: _Connection, budget: float = _INFO_TIMEOUT_S) -> dict:
+        body = self._request(conn, "GET", "/info", budget)
         if not isinstance(body, dict):
             raise EmbedUnavailable(f"unexpected response shape from {conn.url}/info")
         return body
@@ -618,6 +711,11 @@ class EmbedClient:
             served = body.get("served_model_name")
             raise self._mismatch(conn, f"serves {served!r} ({body.get('model_id')})")
         if self.kind == "region":
+            version = str(body.get("api_version", "1"))  # the region API v1 spec
+            if version.split(".")[0] != "1":
+                raise self._mismatch(
+                    conn, f"speaks region API version {version}, not 1"
+                )
             if body.get("model_type") != "region2vec":
                 raise self._mismatch(conn, f"serves a {body.get('model_type')!r} model")
             dim = body.get("embedding_dim")
@@ -695,11 +793,21 @@ class EmbedClient:
     # --- the request loop -----------------------------------------------------
 
     def _request(
-        self, conn: _Connection, method: str, path: str, budget: float, **kw: Any
+        self,
+        conn: _Connection,
+        method: str,
+        path: str,
+        budget: float,
+        *,
+        deadline: float | None = None,
+        **kw: Any,
     ) -> Any:
-        """One request, retried inside ``budget`` seconds; the parsed JSON of a 200."""
-        deadline = _monotonic() + budget
+        """One request, retried until ``deadline`` (default: ``budget`` seconds
+        from now); the parsed JSON of a 200."""
+        start = _monotonic()
+        deadline = start + budget if deadline is None else deadline
         broken_retried = False
+        sent = False
         for attempt in range(_MAX_ATTEMPTS):
             remaining = deadline - _monotonic()
             if remaining <= 0:
@@ -707,11 +815,13 @@ class EmbedClient:
             timeout = httpx.Timeout(
                 remaining, connect=min(_CONNECT_TIMEOUT_S, remaining)
             )
+            sent = True
             try:
                 resp = conn.http.request(method, path, timeout=timeout, **kw)
-            except httpx.ConnectError as e:
+            except (httpx.ConnectError, httpx.ConnectTimeout) as e:
                 wait = min(0.5 * (attempt + 1), 2.0)
-                if wait >= deadline - _monotonic():
+                last = attempt == _MAX_ATTEMPTS - 1
+                if last or wait >= deadline - _monotonic():
                     raise EmbedUnavailable(
                         f"the service at {conn.url} is unreachable: {e!r}"
                     ) from e
@@ -719,10 +829,11 @@ class EmbedClient:
                 continue
             except httpx.TimeoutException as e:
                 raise EmbedUnavailable(
-                    f"the service at {conn.url} timed out after {budget:.0f}s"
+                    f"the service at {conn.url} timed out after "
+                    f"{_monotonic() - start:.1f}s"
                 ) from e
             except (httpx.RemoteProtocolError, httpx.ReadError) as e:
-                if conn.used and not broken_retried:
+                if conn.used and not broken_retried and attempt < _MAX_ATTEMPTS - 1:
                     broken_retried = (
                         True  # a stale keep-alive socket; embedding is idempotent
                     )
@@ -746,12 +857,19 @@ class EmbedClient:
                     ) from e
             if status in (429, 503):
                 wait = self._wait_or_raise(conn, resp, deadline - _monotonic())
+                if attempt == _MAX_ATTEMPTS - 1:
+                    break  # no sleep after the last attempt
                 logger.info("%s answered %s; retrying in %.1fs", conn.url, status, wait)
                 _sleep(wait)
                 continue
             raise self._status_error(conn, resp, path)
+        if not sent:  # the first check used up the deadline
+            raise EmbedUnavailable(
+                f"no time was left to call {conn.url}{path} after checking the server"
+            )
         raise EmbedUnavailable(
-            f"the service at {conn.url} stayed busy for {budget:.0f}s; gave up"
+            f"the service at {conn.url} stayed busy for "
+            f"{_monotonic() - start:.1f}s; gave up"
         )
 
     @staticmethod
@@ -804,6 +922,8 @@ class EmbedClient:
             )
         if status in (400, 413, 422):
             return EmbedInputError(
-                f"{where} refused the request ({status} {_server_error(resp)})"
+                f"{where} refused the request ({status} {_server_error(resp)})",
+                status=status,
+                reason=_refusal_reason(resp),
             )
         return EmbedUnavailable(f"{where} answered {status} {_server_error(resp)}")
