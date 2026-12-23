@@ -18,6 +18,7 @@ from ._version import __version__ as server_v
 from .access.admit import admit
 from .access.settings import get_settings
 from .const import ALL_VERSIONS, PKG_NAME, TAGS_METADATA
+from .environment import clear_environment
 from .routers.api.v1.base import api as api_base
 from .routers.api.v1.namespace import namespace as api_namespace
 from .routers.api.v1.namespace import namespaces as api_namespaces
@@ -36,6 +37,7 @@ for name in ("uvicorn", "uvicorn.access", "pepdbagent"):
     logging.getLogger(name).propagate = True
 
 get_settings()  # a bad limits setting stops the boot, not the first call
+clear_environment()  # only after every setting has been read, here and in the imports
 
 # build server
 app = FastAPI(

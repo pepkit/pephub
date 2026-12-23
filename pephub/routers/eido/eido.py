@@ -1,22 +1,20 @@
-import shutil
 import tempfile
 from typing import List, Optional, Tuple
 
-import peprs
 import requests
 import yaml
 from fastapi import APIRouter, Depends, Form, UploadFile
 from fastapi.exceptions import HTTPException
 from pepdbagent import PEPDatabaseAgent
 from pepdbagent.const import LATEST_SCHEMA_VERSION
-from pepdbagent.exceptions import SchemaDoesNotExistError
+from pepdbagent.exceptions import ProjectNotFoundError, SchemaDoesNotExistError
 from pepdbagent.utils import registry_path_converter, schema_path_converter
 from peprs.eido import EidoValidationError, validate_project
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
-from ...dependencies import DEFAULT_TAG, get_db
-from ...helpers import parse_user_file_upload, split_upload_files_on_init_file
+from ...dependencies import DEFAULT_TAG, get_db, get_namespace_access_list
+from ...helpers import load_uploaded_project
 
 schemas_url = "https://schema.databio.org/list.json"
 schemas_to_test = requests.get(schemas_url).json()
@@ -72,6 +70,7 @@ def validate(
     schema_file: Optional[UploadFile] = None,
     schema_registry: Optional[str] = Form(None),
     agent: PEPDatabaseAgent = Depends(get_db),
+    access_list: List[str] = Depends(get_namespace_access_list),
 ):
     """
     This endpoint validates a PEP against a schema. That is, one PEP, and one schema.
@@ -101,25 +100,14 @@ def validate(
         namespace, name, tag = registry_path_converter(pep_registry)
         tag = tag or DEFAULT_TAG
 
+        try:
+            # Raises the same error for a private project as for a missing one
+            agent.annotation.get(namespace, name, tag, admin=access_list)
+        except ProjectNotFoundError:
+            raise HTTPException(404, f"PEP '{namespace}/{name}:{tag}' not found.")
         p = agent.project.get(namespace, name, tag, raw=False)
     else:
-        init_file = parse_user_file_upload(pep_files)
-        init_file, other_files = split_upload_files_on_init_file(pep_files, init_file)
-
-        # create temp dir that gets deleted when we're done
-        with tempfile.TemporaryDirectory() as dirpath:
-            # save init file
-            with open(f"{dirpath}/{init_file.filename}", "wb") as cfg_fh:
-                shutil.copyfileobj(init_file.file, cfg_fh)
-
-            # save any other files the user might have supplied
-            if other_files is not None:
-                for upload_file in other_files:
-                    # open new file inside the tmpdir
-                    with open(f"{dirpath}/{upload_file.filename}", "wb") as local_tmpf:
-                        shutil.copyfileobj(upload_file.file, local_tmpf)
-
-            p = peprs.Project(f"{dirpath}/{init_file.filename}")
+        p = load_uploaded_project(pep_files)
 
     if schema is None and schema_registry is None and schema_file is None:
         raise HTTPException(

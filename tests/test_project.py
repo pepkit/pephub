@@ -101,3 +101,44 @@ def test_namespace_counts_hide_private_projects():
         assert counts(OTHER) == (0, 0)
     finally:
         cleanup(client, url)
+
+
+def test_private_project_is_hidden_from_stars_and_validation():
+    client = TestClient(app)
+    url = f"/api/v1/projects/{NAMESPACE}/{NAME}-private"
+    upload(client, url, is_private=True)
+    project = {"namespace": NAMESPACE, "name": f"{NAME}-private", "tag": "default"}
+    stars = "/api/v1/namespaces/{}/stars"
+    try:
+        res = client.post(stars.format("someone-else"), json=project, headers=OTHER)
+        assert res.status_code == 404
+        form = {
+            "pep_registry": f"{NAMESPACE}/{NAME}-private:default",
+            "schema": "type: object",
+        }
+        res = client.post("/api/v1/eido/validate", data=form, headers=OTHER)
+        assert res.status_code == 404
+        res = client.post("/api/v1/eido/validate", data=form, headers=OWNER)
+        assert res.json()["valid"] is True
+        res = client.post(stars.format(NAMESPACE), json=project, headers=OWNER)
+        assert res.status_code == 202
+        assert client.get(stars.format(NAMESPACE), headers=OWNER).json()["count"] == 1
+    finally:
+        cleanup(client, url)
+
+
+def test_star_is_hidden_once_the_project_is_private():
+    client = TestClient(app)
+    url = f"/api/v1/projects/{NAMESPACE}/{NAME}"
+    upload(client, url)
+    project = {"namespace": NAMESPACE, "name": NAME, "tag": "default"}
+    stars = "/api/v1/namespaces/someone-else/stars"
+    try:
+        assert client.post(stars, json=project, headers=OTHER).status_code == 202
+        assert client.get(stars, headers=OTHER).json()["count"] == 1
+        res = client.patch(url, json={"is_private": True}, headers=OWNER)
+        assert res.status_code == 202, res.text
+        favorites = client.get(stars, headers=OTHER).json()
+        assert (favorites["count"], favorites["results"]) == (0, [])
+    finally:
+        cleanup(client, url)

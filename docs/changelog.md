@@ -10,6 +10,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - "API keys" on the website are now called PEPhub access tokens
 - List endpoints now return at most 1,000 items per call and search at most 100; a larger `limit` or `page_size` gets 422
 - Command-line sign-in (`/auth/device`) now also returns a refresh token, exchanged at `POST /auth/token/refresh`; a chain of refresh tokens ends 60 days after sign-in. A refresh token stops working when PEPhub restarts; run `peppy phc login` again
+- More security fixes. Everyone running their own PEPhub should upgrade:
+    - Uploaded files can no longer have folders in their names, and a config can only name files that were uploaded with it
+    - `$VARIABLES` in a PEP are no longer filled in from the server's settings
+    - Private projects can no longer be starred or validated by people who can't see them
+- Copying from a sample table no longer includes the hidden `ph_id` column ([#416](https://github.com/pepkit/pephub/issues/416))
 - Fixed a security hole: HTML in a sample table cell ran in the browser of anyone viewing the table. Cells are now shown as plain text, and a cell holding 0 is no longer blank
 
 ## [0.17.0] - 24-11-2026
