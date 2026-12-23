@@ -323,7 +323,7 @@ def verify_user_can_write_namespace(
     """
     Authorization flow for writing to a namespace.
 
-    See: https://github.com/pepkit/pephub/blob/master/docs/authentication.md#submiting-a-new-pep
+    See: https://github.com/pepkit/pephub/blob/master/docs/developer/authentication.md#submitting-a-new-pep
     """
     if not access_list:
         raise HTTPException(
@@ -349,7 +349,7 @@ def verify_user_can_read_project(
     """
     Authorization flow for reading a project from the database.
 
-    See: https://github.com/pepkit/pephub/blob/master/docs/authentication.md#reading-peps
+    See: https://github.com/pepkit/pephub/blob/master/docs/developer/authentication.md#reading-peps
     """
     if project_annotation.is_private:
         if session_info is None:
