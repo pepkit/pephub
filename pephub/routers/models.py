@@ -13,6 +13,9 @@ class ProjectOptional(UpdateItems):
     sample_table: Optional[List[dict]] = None
     project_config_yaml: Optional[str] = None
     subsample_tables: Optional[List[List[dict]]] = None
+    # The digest the editor loaded. Sent back on save so a stale editor
+    # cannot overwrite a newer version of the project.
+    base_digest: Optional[str] = None
 
     model_config = ConfigDict(populate_by_name=True)
 

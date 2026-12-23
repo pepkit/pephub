@@ -299,10 +299,16 @@ export const editTotalProject = (
     config?: string;
     samples?: Sample[];
     subsamples?: Sample[];
+    // digest of the project version this edit started from; the server
+    // refuses the save if the project has changed since
+    baseDigest?: string;
   },
 ) => {
   const url = `${API_BASE}/projects/${namespace}/${projectName}?tag=${tag}`;
   let requestBody = {};
+  if (data.baseDigest) {
+    requestBody = { ...requestBody, base_digest: data.baseDigest };
+  }
   if (data.config) {
     requestBody = { ...requestBody, project_config_yaml: data.config };
   }

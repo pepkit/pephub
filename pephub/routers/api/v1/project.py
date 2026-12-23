@@ -152,6 +152,31 @@ def update_pep(
             status_code=401,
         )
 
+    # `base_digest` is the digest the caller's copy of the project was loaded
+    # with. If the project has changed since, the caller would overwrite work
+    # it never saw, so refuse instead.
+    if updated_project.base_digest:
+        try:
+            current_digest = (
+                agent.annotation.get(namespace, project, tag, admin=list_of_admins)
+                .results[0]
+                .digest
+            )
+        except (ProjectNotFoundError, IndexError):
+            raise HTTPException(
+                detail=f"PEP '{namespace}/{project}:{tag}' does not exist in database.",
+                status_code=404,
+            )
+        if current_digest != updated_project.base_digest:
+            raise HTTPException(
+                detail=(
+                    "This project changed since you opened it, so saving would "
+                    "undo those changes. Reload the project and make your edits "
+                    "again."
+                ),
+                status_code=409,
+            )
+
     # run the validation if either the sample table or project config is updated
     if any(
         [
@@ -166,7 +191,12 @@ def update_pep(
 
     update_dict = updated_project.model_dump(
         exclude_unset=True,
-        exclude={"sample_table", "project_config_yaml", "subsample_tables"},
+        exclude={
+            "sample_table",
+            "project_config_yaml",
+            "subsample_tables",
+            "base_digest",
+        },
     )
     if new_project:
         update_dict.update(project=new_project)
@@ -187,11 +217,23 @@ def update_pep(
     # fetch latest name and tag
     tag = updated_project.tag or tag
 
+    # The digest of what is now stored, so an open editor can keep saving
+    # without reloading the whole project.
+    try:
+        new_digest = (
+            agent.annotation.get(namespace, new_name, tag, admin=list_of_admins)
+            .results[0]
+            .digest
+        )
+    except (ProjectNotFoundError, IndexError):
+        new_digest = None
+
     return JSONResponse(
         content={
             "message": "PEP updated",
             "registry": f"{namespace}/{new_name}:{tag}",
             "api_endpoint": f"/api/v1/namespaces/{namespace}/{new_name}?tag={tag}",
+            "digest": new_digest,
             "project": updated_project.model_dump(),
         },
         status_code=202,
