@@ -190,8 +190,9 @@ def update_pep(
             raise HTTPException(
                 detail=(
                     "This project changed since you opened it, so saving would "
-                    "undo those changes. Reload the project and make your edits "
-                    "again."
+                    "undo those changes. Reload the project to see the current "
+                    "version. Your unsaved edits here will be lost, so copy "
+                    "anything you still need first."
                 ),
                 status_code=409,
             )
