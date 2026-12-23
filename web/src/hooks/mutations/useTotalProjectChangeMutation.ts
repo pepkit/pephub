@@ -11,7 +11,7 @@ type TotalProjectChangeMutationProps = {
   config?: string;
   samples?: Sample[];
   subsamples?: Sample[];
-  baseDigest?: string;
+  baseVersion?: string;
 };
 
 export const useTotalProjectChangeMutation = (namespace: string, project: string, tag: string) => {

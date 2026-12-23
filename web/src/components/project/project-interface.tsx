@@ -131,7 +131,7 @@ export const ProjectInterface = (props: Props) => {
   // so the server can refuse a save that would undo someone else's newer work.
   // The page remounts this component whenever fresh project data arrives, so
   // this is the version the editor is actually showing.
-  const baseDigestRef = useRef<string | undefined>(props.projectInfo?.digest);
+  const baseVersionRef = useRef<string | undefined>(props.projectInfo?.last_update_date);
 
   const setNewSamples = (samples: any[][]) => {
     projectUpdates.setValue('samples', samples, { shouldDirty: true });
@@ -165,14 +165,14 @@ export const ProjectInterface = (props: Props) => {
           config: values.config,
           samples: samplesParsed,
           subsamples: subsamplesParsed,
-          baseDigest: baseDigestRef.current,
+          baseVersion: baseVersionRef.current,
         },
         {
           onSuccess: (response) => {
             // keep editing from the version we just wrote
-            const digest = response?.data?.digest;
-            if (digest) {
-              baseDigestRef.current = digest;
+            const version = response?.data?.version;
+            if (version) {
+              baseVersionRef.current = version;
             }
           },
         },
