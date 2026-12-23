@@ -2,6 +2,12 @@
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) and [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) format.
 
+## [0.18.1] -- unreleased
+- Forking a PEP now respects the Private switch and the description you type. A fork of a public project was created public even when Private was switched on, and the description was always copied from the original
+- Forking without a name or a tag now keeps the original project's name and uses the `default` tag, and the reply reports the name and tag as they were stored
+- Saving the sample table now refuses, with a message, when the project has changed since you opened it, instead of quietly undoing the newer work
+- Uploading over an existing POP no longer turns it back into an ordinary PEP
+
 ## [0.18.0] - 22-12-2026
 - `EMBEDDING_MODE=tei` is renamed to `EMBEDDING_MODE=remote`; the old name no longer works. New settings `EMBEDDING_TIMEOUT` and `EMBEDDING_QUERY_TIMEOUT` limit how long PEPhub waits for the embedding server
 - Search embeddings go through one shared client, `pephub/_vendor/embedclient`, in both modes
