@@ -17,6 +17,7 @@ from slowapi.errors import RateLimitExceeded
 
 from ._version import __version__ as server_v
 from .const import ALL_VERSIONS, PKG_NAME, TAGS_METADATA
+from .environment import clear_environment
 from .limiter import _custom_rate_limit_exceeded_handler, limiter
 from .routers.api.v1.base import api as api_base
 from .routers.api.v1.namespace import namespace as api_namespace
@@ -28,6 +29,9 @@ from .routers.api.v1.schemas import schemas as api_schemas
 from .routers.api.v1.search import search as api_search
 from .routers.auth.base import auth as auth_router
 from .routers.eido.eido import router as eido_router
+
+# Every setting has been read by the imports above
+clear_environment()
 
 # uvicorn and pepdbagent give their loggers their own handlers. Send their lines
 # through the root handler instead, so every line has the same format.

@@ -2,6 +2,12 @@
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) and [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) format.
 
+## [0.17.1] - unreleased
+- Security fixes. Everyone running their own PEPhub should upgrade
+- Uploaded files can no longer have folders in their names, and a config can only name files that were uploaded with it
+- `$VARIABLES` in a PEP are no longer filled in from the server's settings
+- Private projects can no longer be starred by people who can't see them
+
 ## [0.17.0] - 24-11-2026
 - Fixed a security hole: anyone could delete a public PEP without signing in. Deleting a PEP now needs write access to its namespace
 - PEPhub can now get search embeddings from an embedding server (`EMBEDDING_MODE=tei`), which saves about 1.2 GB of memory. The default still loads the models in PEPhub. `HF_MODEL` is renamed to `EMBEDDING_DENSE_MODEL`
