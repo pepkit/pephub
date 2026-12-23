@@ -302,17 +302,6 @@ def upload_raw_pep(
             status_code=400,
         )
 
-    # pepdbagent before 0.13.2 drops the POP flag when it overwrites an existing
-    # project (its `create` does not pass `pop` on to `_overwrite`), so set it
-    # again here. Harmless on 0.13.2 and later, which keeps the flag itself.
-    if pop:
-        agent.project.update(
-            update_dict={"pop": True},
-            namespace=namespace.lower(),
-            name=name.lower(),
-            tag=tag,
-        )
-
     return JSONResponse(
         content={
             "namespace": namespace,
