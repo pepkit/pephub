@@ -97,6 +97,33 @@ def test_fork_of_a_private_project_stays_private(client, agent):
     assert fork_call(agent)["private"] is True
 
 
+def test_a_forced_private_fork_says_so(client, agent):
+    """Asking for public and getting private must be reported, not silent."""
+    set_source(is_private=True)
+    res = client.post(
+        SOURCE,
+        json={"fork_to": "forker", "fork_name": "example", "is_private": False},
+        headers=MEMBER,
+    )
+    body = res.json()
+    assert body["is_private"] is True
+    assert body["forced_private"] is True
+    assert "private" in body["message"]
+
+
+def test_an_ordinary_fork_is_not_reported_as_forced(client, agent):
+    """A fork that got the privacy it asked for must not claim it was overridden."""
+    set_source()
+    res = client.post(
+        SOURCE,
+        json={"fork_to": "forker", "fork_name": "example", "is_private": True},
+        headers=MEMBER,
+    )
+    body = res.json()
+    assert body["is_private"] is True
+    assert body["forced_private"] is False
+
+
 def test_description_from_the_request_body_is_used(client, agent):
     set_source()
     res = client.post(

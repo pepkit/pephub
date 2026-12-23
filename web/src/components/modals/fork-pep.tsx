@@ -11,6 +11,7 @@ interface Props {
   project: string;
   tag: string;
   description?: string;
+  sourceIsPrivate?: boolean;
   show: boolean;
   onHide: () => void;
 }
@@ -58,7 +59,15 @@ const CombinedErrorMessage = (props: CombinedErrorMessageProps) => {
   return null;
 };
 
-export const ForkPEPModal: FC<Props> = ({ namespace, project, tag, description, show, onHide }) => {
+export const ForkPEPModal: FC<Props> = ({
+  namespace,
+  project,
+  tag,
+  description,
+  sourceIsPrivate,
+  show,
+  onHide,
+}) => {
   const { user } = useSession();
 
   // form stuff
@@ -74,6 +83,7 @@ export const ForkPEPModal: FC<Props> = ({ namespace, project, tag, description, 
       project: project,
       tag: tag || 'default',
       description: description || '',
+      is_private: sourceIsPrivate || false,
     },
   });
 
@@ -106,12 +116,23 @@ export const ForkPEPModal: FC<Props> = ({ namespace, project, tag, description, 
 
           <form>
             <div className="mt-3 form-check form-switch">
-              <input {...register('is_private')} className="form-check-input" type="checkbox" role="switch" />
+              <input
+                {...register('is_private')}
+                className="form-check-input"
+                type="checkbox"
+                role="switch"
+                disabled={sourceIsPrivate}
+              />
               <label className="form-check-label text-sm">
                 <i className="bi bi-lock"></i>
                 Private
               </label>
             </div>
+            {sourceIsPrivate && (
+              <p className="text-xs text-secondary mt-1 mb-0">
+                This project is private, so your copy stays private too.
+              </p>
+            )}
             <div className="namespace-name-tag-container mt-2">
               <label className="fw-semibold text-sm">Namespace*</label>
               <label className="fw-semibold text-sm">Name*</label>

@@ -30,8 +30,13 @@ export const useForkMutation = (namespace: string, project: string, tag: string)
         forkDescription: data.forkDescription,
         forkIsPrivate: data.forkIsPrivate,
       }),
-    onSuccess: (_data, variables) => {
-      toast.success('Project successully forked!');
+    onSuccess: (data, variables) => {
+      // The server reports the privacy the fork actually got. A fork of a
+      // private project stays private, so say so rather than leaving the
+      // person thinking they made a public copy.
+      toast.success(data?.forced_private ? data.message : 'Project successully forked!', {
+        duration: data?.forced_private ? 6000 : undefined,
+      });
       queryClient.invalidateQueries({
         queryKey: [variables.forkTo],
       });

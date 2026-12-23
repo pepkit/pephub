@@ -182,6 +182,18 @@ export const getProjectConfig = (
   }
 };
 
+export type ForkResponse = {
+  namespace: string;
+  project_name: string;
+  tag: string;
+  registry_path: string;
+  is_private: boolean;
+  // True when the fork was kept private because the project it came from is
+  // private, even though public was asked for.
+  forced_private: boolean;
+  message: string;
+};
+
 export const forkProject = (
   namespace: string | undefined,
   projectName: string | undefined,
@@ -204,7 +216,7 @@ export const forkProject = (
   const url = `${API_BASE}/projects/${namespace}/${projectName}/forks?tag=${tag}`;
   if (!token) {
     return axios
-      .post(url, {
+      .post<ForkResponse>(url, {
         fork_to: forkTo,
         fork_name: forkName,
         fork_tag: forkTag || 'default',
@@ -214,7 +226,7 @@ export const forkProject = (
       .then((res) => res.data);
   } else {
     return axios
-      .post(
+      .post<ForkResponse>(
         url,
         {
           fork_to: forkTo || namespace,

@@ -251,6 +251,7 @@ export const ProjectHeaderBar = (props: Props) => {
         project={projectName}
         description={projectInfo?.description || ''}
         tag={tag}
+        sourceIsPrivate={projectInfo?.is_private}
       />
       <AddToPOPModal
         show={showAddToPOPModal}

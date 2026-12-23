@@ -705,9 +705,13 @@ def fork_pep_to_namespace(
     fork_is_private = fork_request.is_private
     if fork_is_private is None:
         fork_is_private = private
-    # A fork of a private project stays private: making it public here would
-    # publish someone else's project.
-    fork_is_private = bool(fork_is_private) or bool(proj_annotation.is_private)
+    asked_for_private = bool(fork_is_private)
+    # A fork of a private project stays private, whatever was asked for: making
+    # it public here would publish a project its owner kept private. The reply
+    # reports the privacy the fork actually got, so a caller who asked for
+    # public is told it was kept private instead.
+    fork_is_private = asked_for_private or bool(proj_annotation.is_private)
+    forced_private = fork_is_private and not asked_for_private
 
     try:
         agent.project.fork(
@@ -727,12 +731,22 @@ def fork_pep_to_namespace(
             detail=f"Project '{fork_to}/{fork_name}:{fork_tag}' already exists in namespace",
         )
 
+    message = "PEP forked"
+    if forced_private:
+        message = (
+            "PEP forked, and kept private because the project it was forked "
+            "from is private"
+        )
+
     return JSONResponse(
         content={
             "namespace": fork_to,
             "project_name": fork_name,
             "tag": fork_tag,
             "registry_path": f"{fork_to}/{fork_name}:{fork_tag}",
+            "is_private": fork_is_private,
+            "forced_private": forced_private,
+            "message": message,
         },
         status_code=202,
     )
