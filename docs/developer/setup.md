@@ -75,7 +75,7 @@ The pephub frontend development server should now be running at http://localhost
 
 ### 3. (_Optional_) GitHub Authentication Client Setup
 
-_pephub_ uses GitHub for namespacing and authentication. As such, a GitHub application capable of logging in users is required. We've included [instructions for setting up GitHub authentication locally](https://github.com/pepkit/pephub/blob/master/docs/authentication.md#setting-up-github-oauth-for-your-own-server) using your own GitHub account.
+_pephub_ uses GitHub for namespacing and authentication. As such, a GitHub application capable of logging in users is required. We've included [instructions for setting up GitHub authentication locally](https://github.com/pepkit/pephub/blob/master/docs/developer/authentication.md#setting-up-github-oauth-for-your-own-server) using your own GitHub account.
 
 ### 4. (_Optional_) Vector Database Setup
 
@@ -162,7 +162,7 @@ python load_db.py \
 
 **4. (_Optional_) GitHub Authentication Client Setup**
 
-_pephub_ uses GitHub for namespacing and authentication. As such, a GitHub application capable of logging in users is required. We've [included instructions](https://github.com/pepkit/pephub/blob/master/docs/authentication.md#setting-up-github-oauth-for-your-own-server) for setting this up locally using your own GitHub account.
+_pephub_ uses GitHub for namespacing and authentication. As such, a GitHub application capable of logging in users is required. We've [included instructions](https://github.com/pepkit/pephub/blob/master/docs/developer/authentication.md#setting-up-github-oauth-for-your-own-server) for setting this up locally using your own GitHub account.
 
 **5. (_Optional_) Vector Database Setup**
 
