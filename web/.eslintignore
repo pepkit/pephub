@@ -3,3 +3,5 @@ dist/
 .prettierrc.js
 .eslintrc.js
 env.d.ts
+# Copied in by telltale's scripts/vendor.sh; never edited here.
+src/vendor/telltale/

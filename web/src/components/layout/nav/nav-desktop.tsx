@@ -7,6 +7,7 @@ import { useSession } from '../../../contexts/session-context';
 import { getOS } from '../../../utils/etc';
 import { GitHubAvatar } from '../../badges/github-avatar';
 import { DeveloperSettingsModal } from '../../modals/developer-settings-modal';
+import { FeedbackModal } from '../../modals/feedback';
 import { SearchBox } from '../search-box';
 
 const API_HOST = import.meta.env.VITE_API_HOST || '';
@@ -43,6 +44,7 @@ export const NavDesktop = () => {
   const [globalSearch, setGlobalSearch] = useState('');
   const [showTooltip, setShowTooltip] = useState(true);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [showFeedbackModal, setShowFeedbackModal] = useState(false);
 
   // on landing page?
   const isLandingPage = window.location.pathname === '/';
@@ -238,14 +240,9 @@ export const NavDesktop = () => {
                   </Fragment>
                 )}
                 <Dropdown.Divider />
-                <Dropdown.Item
-                  as="a"
-                  href="https://github.com/pepkit/pephub/discussions"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  {/*<i className="bi bi-pencil-square me-1"></i>*/}
-                  Give Feedback
+                <Dropdown.Item onClick={() => setShowFeedbackModal(true)}>
+                  <i className="bi bi-pencil-square me-1"></i>
+                  Send Feedback
                 </Dropdown.Item>
                 <Dropdown.Item
                   as="a"
@@ -265,6 +262,7 @@ export const NavDesktop = () => {
               </Dropdown.Menu>
             </Dropdown>
             <DeveloperSettingsModal show={showSettingsModal} onHide={() => setShowSettingsModal(false)} />
+            <FeedbackModal show={showFeedbackModal} onHide={() => setShowFeedbackModal(false)} showContact={false} />
           </div>
         ) : (
           <div className="my-0 me-3 nav-item h5 pt-1">

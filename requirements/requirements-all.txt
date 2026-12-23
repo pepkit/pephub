@@ -1,5 +1,7 @@
 fastapi>=0.108.0
 psycopg>=3.1.15
+# Used directly by pephub/_vendor/telltale (its store), not only through pepdbagent.
+sqlalchemy>=2.0
 pepdbagent>=0.13.1
 #pepdbagent @ git+https://github.com/pepkit/pepdbagent.git@peprs#egg=pepdbagent
 peprs>=0.3.0

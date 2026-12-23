@@ -30,6 +30,7 @@ from ....dependencies import (
     get_qdrant,
 )
 from ....embedding import Encoder, EncoderError, EncoderInputError
+from ....telltale_app import dead_end
 from ...models import SearchQuery, SearchReturnModel
 
 load_dotenv()
@@ -85,6 +86,7 @@ def search_for_pep(
         except EncoderError as e:
             # the error names internal servers, so it goes to the log, not the reply
             _LOGGER.error(f"Search embedding failed: {e}")
+            dead_end("search_unavailable", detail={"query_len": len(query.query)})
             return JSONResponse(
                 status_code=503,
                 content={"detail": "Semantic search is temporarily unavailable"},
@@ -130,6 +132,12 @@ def search_for_pep(
             # ),
         ).points
 
+        if not vector_results and not namespaces:
+            dead_end(
+                "search_empty",
+                detail={"query_len": len(query.query), "result_count": 0},
+            )
+
         return SearchReturnModel(
             query=query.query,
             results=vector_results,
@@ -158,6 +166,12 @@ def search_for_pep(
             )
             for r in results.results
         ]
+
+        if not parsed_results and not namespaces:
+            dead_end(
+                "search_empty",
+                detail={"query_len": len(query.query), "result_count": 0},
+            )
 
         return SearchReturnModel(
             query=query.query,

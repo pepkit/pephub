@@ -4,10 +4,12 @@ import { Dropdown, OverlayTrigger, Tooltip } from 'react-bootstrap';
 import { useSession } from '../../../contexts/session-context';
 import { GitHubAvatar } from '../../badges/github-avatar';
 import { DeveloperSettingsModal } from '../../modals/developer-settings-modal';
+import { FeedbackModal } from '../../modals/feedback';
 
 export const MobileNav = () => {
   const { login, user, logout } = useSession();
   const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [showFeedbackModal, setShowFeedbackModal] = useState(false);
   return (
     <Fragment>
       <Dropdown className="me-3">
@@ -109,15 +111,21 @@ export const MobileNav = () => {
             GitHub
           </Dropdown.Item>
           <Dropdown.Divider />
-          <Dropdown.Item
-            as="a"
-            href="https://github.com/pepkit/pephub/discussions"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            {/*<i className="bi bi-pencil-square me-1"></i>*/}
-            Give Feedback
-          </Dropdown.Item>
+          {user ? (
+            <Dropdown.Item onClick={() => setShowFeedbackModal(true)}>
+              <i className="bi bi-pencil-square me-1"></i>
+              Send Feedback
+            </Dropdown.Item>
+          ) : (
+            <Dropdown.Item
+              as="a"
+              href="https://github.com/pepkit/pephub/discussions"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Give Feedback
+            </Dropdown.Item>
+          )}
           <Dropdown.Item
             as="a"
             href="https://github.com/pepkit/pephub/issues"
@@ -150,6 +158,7 @@ export const MobileNav = () => {
         </Dropdown.Menu>
       </Dropdown>
       <DeveloperSettingsModal show={showSettingsModal} onHide={() => setShowSettingsModal(false)} />
+      <FeedbackModal show={showFeedbackModal} onHide={() => setShowFeedbackModal(false)} showContact={false} />
     </Fragment>
   );
 };

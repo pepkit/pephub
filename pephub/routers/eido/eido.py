@@ -15,6 +15,7 @@ from starlette.responses import JSONResponse
 
 from ...dependencies import DEFAULT_TAG, get_db, get_namespace_access_list
 from ...helpers import load_uploaded_project
+from ...telltale_app import dead_end
 
 schemas_url = "https://schema.databio.org/list.json"
 schemas_to_test = requests.get(schemas_url).json()
@@ -171,6 +172,7 @@ def validate(
     # return the validation errors
     except EidoValidationError as e:
         error_type, property_names = eido_error_string_converter(e)
+        dead_end("validation_failed", detail={"error_count": len(property_names or [])})
 
         return {"valid": False, "error_type": error_type, "errors": property_names}
 

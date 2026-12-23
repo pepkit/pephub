@@ -46,6 +46,7 @@ from ....dependencies import (
     verify_user_can_write_namespace,
 )
 from ....helpers import load_uploaded_project
+from ....telltale_app import dead_end
 from ...models import (
     FavoriteRequest,
     NamespaceInfoReturnModel,
@@ -261,6 +262,7 @@ def upload_raw_pep(
         p_project.description = description
 
     except Exception as e:
+        dead_end("upload_rejected")
         raise HTTPException(
             detail=f"Incorrect raw project was provided. Couldn't initiate peprs object: {e}",
             status_code=417,

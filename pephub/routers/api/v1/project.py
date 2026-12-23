@@ -49,6 +49,7 @@ from ....dependencies import (
     verify_user_can_write_namespace,
 )
 from ....helpers import zip_conv_result, zip_pep
+from ....telltale_app import server_error
 from ...models import (
     ConfigResponseModel,
     ForkRequest,
@@ -230,6 +231,7 @@ def delete_a_pep(
         )
 
     except Exception as e:
+        server_error(e, "delete_a_pep")
         raise HTTPException(
             status_code=400,
             detail=f"Could not delete PEP. Server error: {e}",
@@ -452,7 +454,8 @@ def upload_sample(
             detail="Sample already exists in project. Use 'overwrite' parameter to overwrite.",
         )
 
-    except Exception as _:
+    except Exception as exc:
+        server_error(exc, "upload_sample")
         raise HTTPException(
             status_code=400,
             detail="Could not upload sample. Server error!",
@@ -493,7 +496,8 @@ def delete_sample(
             status_code=404,
             detail="Sample not found in project.",
         )
-    except Exception:
+    except Exception as exc:
+        server_error(exc, "delete_sample")
         raise HTTPException(
             status_code=400,
             detail="Could not delete sample. Server error!",
@@ -942,7 +946,8 @@ def delete_view(
             status_code=404,
             detail=f"View '{view}' not found in project '{namespace}/{project}:{tag}'",
         )
-    except Exception:
+    except Exception as exc:
+        server_error(exc, "delete_view")
         raise HTTPException(
             status_code=400,
             detail="Could not delete view. Server error!",
@@ -1057,6 +1062,7 @@ def delete_project_history_by_id(
         )
 
     except Exception as _e:
+        server_error(_e, "delete_project_history_by_id")
         raise HTTPException(
             status_code=400,
             detail="Could not delete history. Server error.",
@@ -1186,6 +1192,7 @@ def delete_full_history(
         )
 
     except Exception as _e:
+        server_error(_e, "delete_full_history")
         raise HTTPException(
             status_code=400,
             detail="Could not delete history. Server error.",

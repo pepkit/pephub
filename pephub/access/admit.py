@@ -31,6 +31,13 @@ DAY = 86400
 #: document do not run app-wide dependencies at all.)
 EXEMPT = {"/", "/api/v1", "/api/v1/", "/api/v1/_version"}
 
+#: Telltale's own routes (pephub/telltale_app.py). They check who is calling
+#: themselves, with their own keys, their own per-address lockout and their own
+#: daily caps. A telltale key is not a PEPhub token, so resolve_caller would
+#: refuse it. POST /api/v1/feedback is not here: it takes a PEPhub token and
+#: counts against the general limits like any other call.
+TELLTALE_PREFIX = "/api/v1/_telltale"
+
 #: Per-IP limits per minute on sign-in routes, on top of the general limits.
 AUTH_LIMITS = {
     ("POST", "/auth/user/keys"): 5,
@@ -86,7 +93,7 @@ def _over(
 def admit(request: Request) -> None:
     """Resolve the caller and apply the limits for this request."""
     path = request.url.path
-    if path in EXEMPT:
+    if path in EXEMPT or path.startswith(TELLTALE_PREFIX):
         return
     caller = resolve_caller(request)
     request.state.caller = caller
