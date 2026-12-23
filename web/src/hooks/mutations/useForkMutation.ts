@@ -12,6 +12,7 @@ type NewFork = {
   forkName: string;
   forkTag?: string;
   forkDescription?: string;
+  forkIsPrivate?: boolean;
 };
 
 export const useForkMutation = (namespace: string, project: string, tag: string) => {
@@ -27,13 +28,16 @@ export const useForkMutation = (namespace: string, project: string, tag: string)
         forkName: data.forkName,
         forkTag: data.forkTag,
         forkDescription: data.forkDescription,
+        forkIsPrivate: data.forkIsPrivate,
       }),
     onSuccess: (_data, variables) => {
       toast.success('Project successully forked!');
       queryClient.invalidateQueries({
         queryKey: [variables.forkTo],
       });
-      navigate(`/${variables.forkTo}/${variables.forkName.toLowerCase()}?tag=${variables.forkTag}`);
+      navigate(
+        `/${variables.forkTo}/${variables.forkName.toLowerCase()}?tag=${(variables.forkTag || 'default').toLowerCase()}`,
+      );
     },
     onError: (err: AxiosError) => {
       // extract out error message if it exists, else unknown

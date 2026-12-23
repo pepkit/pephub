@@ -192,11 +192,13 @@ export const forkProject = (
     forkName,
     forkTag,
     forkDescription,
+    forkIsPrivate,
   }: {
     forkTo: string;
     forkName: string;
     forkTag: string | undefined;
     forkDescription: string | undefined;
+    forkIsPrivate?: boolean;
   },
 ) => {
   const url = `${API_BASE}/projects/${namespace}/${projectName}/forks?tag=${tag}`;
@@ -206,7 +208,8 @@ export const forkProject = (
         fork_to: forkTo,
         fork_name: forkName,
         fork_tag: forkTag || 'default',
-        fork_description: forkDescription || '',
+        fork_description: forkDescription ?? '',
+        is_private: forkIsPrivate ?? false,
       })
       .then((res) => res.data);
   } else {
@@ -217,7 +220,8 @@ export const forkProject = (
           fork_to: forkTo || namespace,
           fork_name: forkName || projectName,
           fork_tag: forkTag || 'default',
-          fork_description: forkDescription || '',
+          fork_description: forkDescription ?? '',
+          is_private: forkIsPrivate ?? false,
         },
         { headers: authHeader(token) },
       )
@@ -295,10 +299,16 @@ export const editTotalProject = (
     config?: string;
     samples?: Sample[];
     subsamples?: Sample[];
+    // digest of the project version this edit started from; the server
+    // refuses the save if the project has changed since
+    baseDigest?: string;
   },
 ) => {
   const url = `${API_BASE}/projects/${namespace}/${projectName}?tag=${tag}`;
   let requestBody = {};
+  if (data.baseDigest) {
+    requestBody = { ...requestBody, base_digest: data.baseDigest };
+  }
   if (data.config) {
     requestBody = { ...requestBody, project_config_yaml: data.config };
   }

@@ -152,6 +152,31 @@ def update_pep(
             status_code=401,
         )
 
+    # `base_digest` is the digest the caller's copy of the project was loaded
+    # with. If the project has changed since, the caller would overwrite work
+    # it never saw, so refuse instead.
+    if updated_project.base_digest:
+        try:
+            current_digest = (
+                agent.annotation.get(namespace, project, tag, admin=list_of_admins)
+                .results[0]
+                .digest
+            )
+        except (ProjectNotFoundError, IndexError):
+            raise HTTPException(
+                detail=f"PEP '{namespace}/{project}:{tag}' does not exist in database.",
+                status_code=404,
+            )
+        if current_digest != updated_project.base_digest:
+            raise HTTPException(
+                detail=(
+                    "This project changed since you opened it, so saving would "
+                    "undo those changes. Reload the project and make your edits "
+                    "again."
+                ),
+                status_code=409,
+            )
+
     # run the validation if either the sample table or project config is updated
     if any(
         [
@@ -166,7 +191,12 @@ def update_pep(
 
     update_dict = updated_project.model_dump(
         exclude_unset=True,
-        exclude={"sample_table", "project_config_yaml", "subsample_tables"},
+        exclude={
+            "sample_table",
+            "project_config_yaml",
+            "subsample_tables",
+            "base_digest",
+        },
     )
     if new_project:
         update_dict.update(project=new_project)
@@ -187,11 +217,23 @@ def update_pep(
     # fetch latest name and tag
     tag = updated_project.tag or tag
 
+    # The digest of what is now stored, so an open editor can keep saving
+    # without reloading the whole project.
+    try:
+        new_digest = (
+            agent.annotation.get(namespace, new_name, tag, admin=list_of_admins)
+            .results[0]
+            .digest
+        )
+    except (ProjectNotFoundError, IndexError):
+        new_digest = None
+
     return JSONResponse(
         content={
             "message": "PEP updated",
             "registry": f"{namespace}/{new_name}:{tag}",
             "api_endpoint": f"/api/v1/namespaces/{namespace}/{new_name}?tag={tag}",
+            "digest": new_digest,
             "project": updated_project.model_dump(),
         },
         status_code=202,
@@ -622,18 +664,36 @@ def fork_pep_to_namespace(
     fork_request: ForkRequest,
     proj_annotation: AnnotationModel = Depends(get_project_annotation),
     agent: PEPDatabaseAgent = Depends(get_db),
-    description: Optional[str] = "",
-    private: Optional[bool] = False,
+    description: Optional[str] = None,
+    private: Optional[bool] = None,
 ):
     """
     Fork a project for a particular namespace you have write access to.
 
     Don't know your namespace and/project? Log in to see.
 
+    The fork's name, tag, description and privacy come from the request body.
+    `description` and `private` are also accepted as query parameters, for
+    older clients; the body wins when both are given.
     """
     fork_to = fork_request.fork_to
-    fork_name = fork_request.fork_name
-    fork_tag = fork_request.fork_tag
+    # Names and tags are stored lowercase, so report back what was stored.
+    fork_name = (fork_request.fork_name or proj_annotation.name).lower()
+    fork_tag = (fork_request.fork_tag or DEFAULT_TAG).lower()
+
+    fork_description = fork_request.fork_description
+    if fork_description is None:
+        fork_description = description
+    if fork_description is None:
+        fork_description = proj_annotation.description
+
+    fork_is_private = fork_request.is_private
+    if fork_is_private is None:
+        fork_is_private = private
+    # A fork of a private project stays private: making it public here would
+    # publish someone else's project.
+    fork_is_private = bool(fork_is_private) or bool(proj_annotation.is_private)
+
     try:
         agent.project.fork(
             original_namespace=proj_annotation.namespace,
@@ -642,8 +702,8 @@ def fork_pep_to_namespace(
             fork_namespace=fork_to,
             fork_name=fork_name,
             fork_tag=fork_tag,
-            description=description or proj_annotation.description,
-            private=private or proj_annotation.is_private,
+            description=fork_description,
+            private=fork_is_private,
         )
 
     except ProjectUniqueNameError as _:

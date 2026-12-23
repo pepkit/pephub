@@ -237,7 +237,7 @@ def upload_raw_pep(
         tag = project_from_json.tag
         overwrite = project_from_json.overwrite
         pep_schema = project_from_json.pep_schema or "databio/pep"
-        pop = project_from_json.pop or False
+        pop = project_from_json.pop
         if hasattr(project_from_json, NAME_KEY):
             if project_from_json.name:
                 name = project_from_json.name
@@ -265,6 +265,21 @@ def upload_raw_pep(
             detail=f"Incorrect raw project was provided. Couldn't initiate peprs object: {e}",
             status_code=417,
         )
+
+    # Overwriting a project that is already a POP must not quietly turn it back
+    # into an ordinary PEP, so keep the stored flag unless one was sent.
+    if pop is None:
+        pop = False
+        if overwrite:
+            try:
+                existing = agent.annotation.get(
+                    namespace, name, tag, admin=[namespace]
+                ).results
+                if existing:
+                    pop = bool(existing[0].pop)
+            except ProjectNotFoundError:
+                pass
+
     try:
         agent.project.create(
             p_project,
@@ -282,6 +297,18 @@ def upload_raw_pep(
             detail=f"Project '{namespace}/{name}:{tag}' already exists in namespace",
             status_code=400,
         )
+
+    # pepdbagent drops the POP flag when it overwrites an existing project
+    # (pepdbagent `create` does not pass `pop` on to `_overwrite`), so set it
+    # again here.
+    if pop:
+        agent.project.update(
+            update_dict={"pop": True},
+            namespace=namespace.lower(),
+            name=name.lower(),
+            tag=tag,
+        )
+
     return JSONResponse(
         content={
             "namespace": namespace,
