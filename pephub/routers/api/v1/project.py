@@ -11,6 +11,7 @@ from fastapi.exceptions import HTTPException
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from pepdbagent import PEPDatabaseAgent
 from pepdbagent.exceptions import (
+    HistoryBrokenError,
     HistoryNotFoundError,
     ProjectNotFoundError,
     ProjectUniqueNameError,
@@ -1113,6 +1114,20 @@ def get_project_history_by_id(
             status_code=404,
             detail=f"History '{history_id}' not found in project '{namespace}/{project}:{tag}'",
         )
+    except HistoryBrokenError:
+        # Some versions saved before pepdbagent 0.13.2 did not record enough to
+        # be rebuilt. Opening one used to give a project with samples quietly
+        # missing, and restoring it deleted the rest, so pepdbagent now refuses.
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"Version '{history_id}' of '{namespace}/{project}:{tag}' cannot "
+                "be opened. It was saved before a bug in how PEPhub recorded "
+                "history was fixed, and too little was stored to rebuild it. "
+                "The current version of the project is unaffected, and newer "
+                "versions can still be opened and restored."
+            ),
+        )
 
 
 @project.delete(
@@ -1200,6 +1215,20 @@ def restore_project_history_by_id(
             status_code=404,
             detail=f"History '{history_id}' not found in project '{namespace}/{project}:{tag}'",
         )
+    except HistoryBrokenError:
+        # Some versions saved before pepdbagent 0.13.2 did not record enough to
+        # be rebuilt. Opening one used to give a project with samples quietly
+        # missing, and restoring it deleted the rest, so pepdbagent now refuses.
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"Version '{history_id}' of '{namespace}/{project}:{tag}' cannot "
+                "be opened. It was saved before a bug in how PEPhub recorded "
+                "history was fixed, and too little was stored to rebuild it. "
+                "The current version of the project is unaffected, and newer "
+                "versions can still be opened and restored."
+            ),
+        )
 
 
 @project.get(
@@ -1243,6 +1272,20 @@ def get_zip_snapshot(
         raise HTTPException(
             status_code=404,
             detail=f"History '{history_id}' not found in project '{namespace}/{project}:{tag}'",
+        )
+    except HistoryBrokenError:
+        # Some versions saved before pepdbagent 0.13.2 did not record enough to
+        # be rebuilt. Opening one used to give a project with samples quietly
+        # missing, and restoring it deleted the rest, so pepdbagent now refuses.
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"Version '{history_id}' of '{namespace}/{project}:{tag}' cannot "
+                "be opened. It was saved before a bug in how PEPhub recorded "
+                "history was fixed, and too little was stored to rebuild it. "
+                "The current version of the project is unaffected, and newer "
+                "versions can still be opened and restored."
+            ),
         )
 
 
