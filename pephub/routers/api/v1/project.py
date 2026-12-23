@@ -123,6 +123,27 @@ def get_a_pep(
         raise HTTPException(500, "Unexpected project error!")
 
 
+def _project_version(
+    agent: PEPDatabaseAgent,
+    namespace: str,
+    name: str,
+    tag: Optional[str],
+    admins: Optional[list],
+) -> Optional[str]:
+    """A token that identifies the stored version of a project.
+
+    `last_update_date` is used, and not the project digest: pepdbagent only
+    recomputes the digest when a project is created or overwritten, so the
+    digest does not change when a project is updated through this endpoint,
+    and a guard built on it would never fire.
+    """
+    return (
+        agent.annotation.get(namespace, name, tag, admin=admins)
+        .results[0]
+        .last_update_date
+    )
+
+
 @project.patch(
     "",
     summary="Update a PEP",
@@ -152,22 +173,20 @@ def update_pep(
             status_code=401,
         )
 
-    # `base_digest` is the digest the caller's copy of the project was loaded
+    # `base_version` is the version of the project the caller's copy was loaded
     # with. If the project has changed since, the caller would overwrite work
     # it never saw, so refuse instead.
-    if updated_project.base_digest:
+    if updated_project.base_version:
         try:
-            current_digest = (
-                agent.annotation.get(namespace, project, tag, admin=list_of_admins)
-                .results[0]
-                .digest
+            current_version = _project_version(
+                agent, namespace, project, tag, list_of_admins
             )
         except (ProjectNotFoundError, IndexError):
             raise HTTPException(
                 detail=f"PEP '{namespace}/{project}:{tag}' does not exist in database.",
                 status_code=404,
             )
-        if current_digest != updated_project.base_digest:
+        if current_version != updated_project.base_version:
             raise HTTPException(
                 detail=(
                     "This project changed since you opened it, so saving would "
@@ -195,7 +214,7 @@ def update_pep(
             "sample_table",
             "project_config_yaml",
             "subsample_tables",
-            "base_digest",
+            "base_version",
         },
     )
     if new_project:
@@ -217,23 +236,19 @@ def update_pep(
     # fetch latest name and tag
     tag = updated_project.tag or tag
 
-    # The digest of what is now stored, so an open editor can keep saving
+    # The version of what is now stored, so an open editor can keep saving
     # without reloading the whole project.
     try:
-        new_digest = (
-            agent.annotation.get(namespace, new_name, tag, admin=list_of_admins)
-            .results[0]
-            .digest
-        )
+        new_version = _project_version(agent, namespace, new_name, tag, list_of_admins)
     except (ProjectNotFoundError, IndexError):
-        new_digest = None
+        new_version = None
 
     return JSONResponse(
         content={
             "message": "PEP updated",
             "registry": f"{namespace}/{new_name}:{tag}",
             "api_endpoint": f"/api/v1/namespaces/{namespace}/{new_name}?tag={tag}",
-            "digest": new_digest,
+            "version": new_version,
             "project": updated_project.model_dump(),
         },
         status_code=202,

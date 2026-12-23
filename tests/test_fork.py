@@ -139,3 +139,55 @@ def test_name_and_tag_are_stored_lowercase(client, agent):
     assert call["fork_name"] == "myfork"
     assert call["fork_tag"] == "v2"
     assert res.json()["registry_path"] == "forker/myfork:v2"
+
+
+def test_the_private_query_parameter_still_works(client, agent):
+    """0.18.0 clients asked for a private fork with a query parameter."""
+    set_source()
+    res = client.post(
+        f"{SOURCE}?private=true",
+        json={"fork_to": "forker", "fork_name": "example"},
+    )
+    assert res.status_code == 202
+    assert fork_call(agent)["private"] is True
+
+
+def test_the_body_wins_over_the_query_parameter(client, agent):
+    set_source()
+    res = client.post(
+        f"{SOURCE}?private=false&description=from+the+query",
+        json={
+            "fork_to": "forker",
+            "fork_name": "example",
+            "is_private": True,
+            "fork_description": "from the body",
+        },
+    )
+    assert res.status_code == 202
+    call = fork_call(agent)
+    assert call["private"] is True
+    assert call["description"] == "from the body"
+
+
+def test_an_anonymous_caller_cannot_fork(client, agent):
+    """Writing to a namespace needs a session, so use the real access list."""
+    set_source()
+    app.dependency_overrides.pop(get_namespace_access_list)
+    res = client.post(SOURCE, json={"fork_to": "forker", "fork_name": "example"})
+    assert res.status_code == 401
+    assert agent.project.fork.call_count == 0
+
+
+def test_a_private_project_cannot_be_read_through_a_fork(client, agent):
+    """Forking copies the project, so a caller who may not read it may not fork it."""
+    set_source(is_private=True)
+    outsider = {
+        "Authorization": f"Bearer {jwt_encode_user_data({'login': 'forker', 'id': 2, 'orgs': []})}"
+    }
+    res = client.post(
+        SOURCE,
+        json={"fork_to": "forker", "fork_name": "example"},
+        headers=outsider,
+    )
+    assert res.status_code == 404
+    assert agent.project.fork.call_count == 0
