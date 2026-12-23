@@ -45,9 +45,11 @@ class TokenExchange(BaseModel):
 
 class ForkRequest(BaseModel):
     fork_to: str
-    fork_name: str
+    # Left out, the fork keeps the original project's name and tag.
+    fork_name: Optional[str] = None
     fork_tag: Optional[str] = None
     fork_description: Optional[str] = None
+    is_private: Optional[bool] = None
 
 
 class FavoriteRequest(BaseModel):

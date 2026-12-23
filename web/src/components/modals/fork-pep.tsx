@@ -81,6 +81,7 @@ export const ForkPEPModal: FC<Props> = ({ namespace, project, tag, description, 
   const projectNamespace = watch('namespace');
   const projectTag = watch('tag');
   const projectDescription = watch('description');
+  const projectIsPrivate = watch('is_private');
 
   const { isPending: isForking, fork } = useForkMutation(namespace, project, tag);
 
@@ -238,10 +239,7 @@ export const ForkPEPModal: FC<Props> = ({ namespace, project, tag, description, 
             <label className="fw-semibold text-sm mt-2">Description</label>
 
             <textarea
-              {...(register('description'),
-              {
-                defaultValue: description,
-              })}
+              {...register('description')}
               className="form-control"
               rows={3}
               placeholder="Describe your PEP."
@@ -261,6 +259,7 @@ export const ForkPEPModal: FC<Props> = ({ namespace, project, tag, description, 
                     forkName: projectName,
                     forkTag: projectTag,
                     forkDescription: projectDescription,
+                    forkIsPrivate: projectIsPrivate,
                   },
                   {
                     onSuccess: () => {

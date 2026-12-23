@@ -249,7 +249,7 @@ export const ProjectHeaderBar = (props: Props) => {
         onHide={() => setShowForkPEPModal(false)}
         namespace={namespace}
         project={projectName}
-        description={projectInfo?.description || 'No description'}
+        description={projectInfo?.description || ''}
         tag={tag}
       />
       <AddToPOPModal

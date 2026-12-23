@@ -622,18 +622,36 @@ def fork_pep_to_namespace(
     fork_request: ForkRequest,
     proj_annotation: AnnotationModel = Depends(get_project_annotation),
     agent: PEPDatabaseAgent = Depends(get_db),
-    description: Optional[str] = "",
-    private: Optional[bool] = False,
+    description: Optional[str] = None,
+    private: Optional[bool] = None,
 ):
     """
     Fork a project for a particular namespace you have write access to.
 
     Don't know your namespace and/project? Log in to see.
 
+    The fork's name, tag, description and privacy come from the request body.
+    `description` and `private` are also accepted as query parameters, for
+    older clients; the body wins when both are given.
     """
     fork_to = fork_request.fork_to
-    fork_name = fork_request.fork_name
-    fork_tag = fork_request.fork_tag
+    # Names and tags are stored lowercase, so report back what was stored.
+    fork_name = (fork_request.fork_name or proj_annotation.name).lower()
+    fork_tag = (fork_request.fork_tag or DEFAULT_TAG).lower()
+
+    fork_description = fork_request.fork_description
+    if fork_description is None:
+        fork_description = description
+    if fork_description is None:
+        fork_description = proj_annotation.description
+
+    fork_is_private = fork_request.is_private
+    if fork_is_private is None:
+        fork_is_private = private
+    # A fork of a private project stays private: making it public here would
+    # publish someone else's project.
+    fork_is_private = bool(fork_is_private) or bool(proj_annotation.is_private)
+
     try:
         agent.project.fork(
             original_namespace=proj_annotation.namespace,
@@ -642,8 +660,8 @@ def fork_pep_to_namespace(
             fork_namespace=fork_to,
             fork_name=fork_name,
             fork_tag=fork_tag,
-            description=description or proj_annotation.description,
-            private=private or proj_annotation.is_private,
+            description=fork_description,
+            private=fork_is_private,
         )
 
     except ProjectUniqueNameError as _:
