@@ -1,17 +1,25 @@
 import os
-import shutil
-import tempfile
 from typing import List, Literal, Optional, Union
 
 import peprs
 from dotenv import load_dotenv
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+)
 from fastapi.responses import JSONResponse
 from pepdbagent import PEPDatabaseAgent
 from pepdbagent.const import DEFAULT_LIMIT_INFO
 from pepdbagent.exceptions import (
     NamespaceNotFoundError,
     ProjectAlreadyInFavorites,
+    ProjectNotFoundError,
     ProjectNotInFavorites,
     ProjectUniqueNameError,
     UserNotFoundError,
@@ -22,12 +30,12 @@ from pepdbagent.models import (
     NamespaceStats,
     TarNamespaceModelReturn,
 )
-from peprs import Project
 from typing_extensions import Annotated
 
 from ....const import (
     ARCHIVE_URL_PATH,
     DEFAULT_TAG,
+    MAX_LIST_LIMIT,
 )
 from ....dependencies import (
     get_db,
@@ -37,7 +45,7 @@ from ....dependencies import (
     get_user_from_session_info,
     verify_user_can_write_namespace,
 )
-from ....helpers import parse_user_file_upload, split_upload_files_on_init_file
+from ....helpers import load_uploaded_project
 from ...models import (
     FavoriteRequest,
     NamespaceInfoReturnModel,
@@ -85,8 +93,8 @@ def get_namespace(
 def get_namespace_projects(
     namespace: str,
     agent: PEPDatabaseAgent = Depends(get_db),
-    limit: int = 10,
-    offset: int = 0,
+    limit: int = Query(10, ge=0, le=MAX_LIST_LIMIT),
+    offset: int = Query(0, ge=0),
     query: str = None,
     tag: str = None,
     admin_list: List[str] = Depends(get_namespace_access_list),
@@ -173,49 +181,33 @@ def create_pep(
     """
 
     if files is not None:
-        init_file = parse_user_file_upload(files)
-        init_file, other_files = split_upload_files_on_init_file(files, init_file)
-
-        # create temp dir that gets deleted when we're done
-        with tempfile.TemporaryDirectory() as dirpath:
-            # save init file
-            with open(f"{dirpath}/{init_file.filename}", "wb") as cfg_fh:
-                shutil.copyfileobj(init_file.file, cfg_fh)
-
-            # save any other files the user might have supplied
-            if other_files is not None:
-                for upload_file in other_files:
-                    # open new file inside the tmpdir
-                    with open(f"{dirpath}/{upload_file.filename}", "wb") as local_tmpf:
-                        shutil.copyfileobj(upload_file.file, local_tmpf)
-
-            p = Project(f"{dirpath}/{init_file.filename}")
-            p.name = name
-            p.description = description
-            try:
-                agent.project.create(
-                    p,
-                    namespace=namespace,
-                    name=name,
-                    tag=tag,
-                    description=description,
-                    is_private=is_private,
-                    pep_schema=pep_schema or "databio/pep:2.1.0",
-                )
-            except ProjectUniqueNameError:
-                raise HTTPException(
-                    detail=f"Project '{namespace}/{p.name}:{tag}' already exists in namespace",
-                    status_code=400,
-                )
-            return JSONResponse(
-                content={
-                    "namespace": namespace,
-                    "name": name,
-                    "tag": tag,
-                    "registry_path": f"{namespace}/{name}:{tag}",
-                },
-                status_code=202,
+        p = load_uploaded_project(files)
+        p.name = name
+        p.description = description
+        try:
+            agent.project.create(
+                p,
+                namespace=namespace,
+                name=name,
+                tag=tag,
+                description=description,
+                is_private=is_private,
+                pep_schema=pep_schema or "databio/pep:2.1.0",
             )
+        except ProjectUniqueNameError:
+            raise HTTPException(
+                detail=f"Project '{namespace}/{p.name}:{tag}' already exists in namespace",
+                status_code=400,
+            )
+        return JSONResponse(
+            content={
+                "namespace": namespace,
+                "name": name,
+                "tag": tag,
+                "registry_path": f"{namespace}/{name}:{tag}",
+            },
+            status_code=202,
+        )
     # create a blank peprs.Project object with fake files
     else:
         raise HTTPException(
@@ -311,11 +303,21 @@ def upload_raw_pep(
 def get_user_stars(
     namespace: str,
     agent: PEPDatabaseAgent = Depends(get_db),
+    access_list: List[str] = Depends(get_namespace_access_list),
 ):
     """
     Get information about user favorite projects.
     """
-    return agent.user.get_favorites(namespace=namespace)
+    favorites = agent.user.get_favorites(namespace=namespace)
+    # A starred project can be private: starred before this was checked, made
+    # private later, or in an organization the user has left
+    favorites.results = [
+        p
+        for p in favorites.results
+        if not p.is_private or p.namespace.lower() in access_list
+    ]
+    favorites.count = favorites.limit = len(favorites.results)
+    return favorites
 
 
 @namespace.post(
@@ -329,16 +331,26 @@ def add_to_stars(
     project: FavoriteRequest,
     namespace: str,
     agent: PEPDatabaseAgent = Depends(get_db),
+    access_list: List[str] = Depends(get_namespace_access_list),
 ):
     """
     Add project to favorites
     """
+    tag = project.tag or DEFAULT_TAG
+    try:
+        # Raises the same error for a private project as for a missing one
+        agent.annotation.get(project.namespace, project.name, tag, admin=access_list)
+    except ProjectNotFoundError:
+        raise HTTPException(
+            status_code=404,
+            detail=f"PEP '{project.namespace}/{project.name}:{tag}' not found.",
+        )
     try:
         agent.user.add_project_to_favorites(
             namespace=namespace,
             project_namespace=project.namespace,
             project_name=project.name,
-            project_tag=project.tag,
+            project_tag=tag,
         )
         return JSONResponse(
             content={
@@ -397,8 +409,8 @@ def remove_from_stars(
 )
 def get_namespace_information(
     request: Request,
-    page: int = 0,
-    page_size: int = DEFAULT_LIMIT_INFO,
+    page: int = Query(0, ge=0),
+    page_size: int = Query(DEFAULT_LIMIT_INFO, ge=1, le=MAX_LIST_LIMIT),
     order_by: Literal[
         "number_of_projects",
         "number_of_schemas",

@@ -10,6 +10,7 @@ nav:
     - How to use views: user/views.md
     - PEP of PEPs (POP): user/pops.md
     - Accessing GEO metadata: user/geo.md
+    - API limits: user/limits.md
     - PEPhub organization: user/organization.md
     - PEPHubClient: /pephubclient/
   - Developer guide:

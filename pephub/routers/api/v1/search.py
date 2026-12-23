@@ -2,7 +2,7 @@ import logging
 from typing import List, Optional
 
 from dotenv import load_dotenv
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse
 from pepdbagent import PEPDatabaseAgent
 from pepdbagent.models import Namespace, NamespaceList
@@ -18,7 +18,11 @@ from qdrant_client.models import (
     SearchParams,
 )
 
-from ....const import DEFAULT_QDRANT_COLLECTION_NAME
+from ....const import (
+    DEFAULT_QDRANT_COLLECTION_NAME,
+    MAX_LIST_LIMIT,
+    MAX_SEARCH_QUERY_LENGTH,
+)
 from ....dependencies import (
     get_db,
     get_encoder,
@@ -39,9 +43,9 @@ search = APIRouter(prefix="/api/v1/search", tags=["search"])
     "/namespaces", summary="Search for namespaces", response_model=NamespaceList
 )
 def search_for_namespaces(
-    limit: Optional[int] = 1_000,
-    query: Optional[str] = "",
-    offset: Optional[int] = 0,
+    limit: int = Query(MAX_LIST_LIMIT, ge=0, le=MAX_LIST_LIMIT),
+    query: Optional[str] = Query("", max_length=MAX_SEARCH_QUERY_LENGTH),
+    offset: int = Query(0, ge=0),
     agent: PEPDatabaseAgent = Depends(get_db),
 ) -> NamespaceList:
     return agent.namespace.get(limit=limit, query=query or "", offset=offset)

@@ -1,11 +1,15 @@
 import io
 import json
+import os
+import shutil
+import tempfile
 import zipfile
 from datetime import date, datetime, timedelta
-from typing import Any, Dict, List, Tuple, Union
+from typing import Any, Dict, List, Union
 
 import jwt
 import pandas as pd
+import peprs
 import yaml
 from fastapi import Response, UploadFile
 from fastapi.exceptions import HTTPException
@@ -209,13 +213,80 @@ def parse_user_file_upload(files: List[UploadFile]) -> UploadFile:
             )
 
 
-def split_upload_files_on_init_file(
-    all_files: List[UploadFile], init_file: UploadFile
-) -> Tuple[UploadFile, List[UploadFile]]:
+# PEP config settings that name other files to read
+FILE_SETTINGS = {"sample_table", "subsample_table", "import", "imports"}
+
+
+def load_uploaded_project(files: List[UploadFile]) -> peprs.Project:
     """
-    Given a list of files uploaded by a user and the file that should be used
-    to init a peppy project, split the files into two objects, one being
-    the init file and the other a list containing all other files.
+    Build a project from uploaded files. Nothing outside the upload may be read or
+    written: filenames can't contain folders, and a config can only name files that
+    were uploaded with it.
     """
-    other_files = [file for file in all_files if file.filename != init_file.filename]
-    return init_file, other_files
+    init_file = parse_user_file_upload(files)
+    with tempfile.TemporaryDirectory() as dirpath:
+        names = set()
+        for file in files:
+            name = file.filename
+            if (
+                not name
+                or name in names
+                or name in (".", "..")
+                or name.startswith("~")
+                or any(c in name for c in "/\\$\0")
+            ):
+                raise HTTPException(400, f"Invalid or repeated filename: '{name}'")
+            names.add(name)
+            with open(os.path.join(dirpath, name), "wb") as local_file:
+                shutil.copyfileobj(file.file, local_file)
+
+        if init_file.filename.endswith(".yaml"):
+            check_config_files(dirpath, init_file.filename, names)
+        return peprs.Project(os.path.join(dirpath, init_file.filename))
+
+
+def check_config_files(dirpath: str, config_name: str, uploaded: set) -> None:
+    """
+    Check that a config, and every config it imports, names only uploaded files.
+
+    This walks YAML nodes, not the loaded dict, so repeated keys are all seen.
+    """
+    to_check, checked = [config_name], set()
+    while to_check:
+        name = to_check.pop()
+        if name in checked:
+            continue
+        checked.add(name)
+        try:
+            with open(os.path.join(dirpath, name), "rb") as f:
+                root = yaml.compose(f, Loader=yaml.SafeLoader)
+        except yaml.YAMLError:
+            raise HTTPException(400, f"'{name}' is not a valid YAML file.")
+
+        nodes, seen = [(root, None)], set()
+        while nodes:
+            node, setting = nodes.pop()
+            if (id(node), setting) in seen:
+                continue
+            seen.add((id(node), setting))
+            if isinstance(node, yaml.MappingNode):
+                for key, value in node.value:
+                    key_name = key.value if isinstance(key, yaml.ScalarNode) else None
+                    nodes.append((key, setting))
+                    nodes.append(
+                        (value, key_name if key_name in FILE_SETTINGS else setting)
+                    )
+            elif isinstance(node, yaml.SequenceNode):
+                nodes.extend((item, setting) for item in node.value)
+            elif isinstance(node, yaml.ScalarNode) and setting:
+                if node.tag == "tag:yaml.org,2002:null":
+                    continue
+                target = os.path.normpath(node.value)
+                if target not in uploaded:
+                    raise HTTPException(
+                        400,
+                        f"'{name}' uses '{node.value}' in {setting}, which was not "
+                        "uploaded. Upload every file the config names, without folders.",
+                    )
+                if setting in ("import", "imports"):
+                    to_check.append(target)

@@ -12,6 +12,7 @@ from fastapi.exceptions import HTTPException
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
+from ...access.ratelimit import client_ip
 from ...const import (
     AUTH_CODE_EXPIRATION,
     BASE_TEMPLATES_PATH,
@@ -25,11 +26,13 @@ from ...dependencies import (
 )
 from ...developer_keys import dev_key_handler
 from ...helpers import build_authorization_url, jwt_encode_user_data
-from ...limiter import limiter
+from ...refresh_tokens import refresh_store
 from ..models import (
     GitHubAppConfig,
     InitializeDeviceCodeResponse,
     JWTDeviceTokenResponse,
+    RefreshTokenRequest,
+    RefreshTokenResponse,
     RevokeRequest,
     TokenExchange,
 )
@@ -88,9 +91,7 @@ def get_user_keys(session_info: Union[dict, None] = Depends(read_authorization_h
 
 
 @auth.post("/user/keys")
-@limiter.limit("5/minute")
 def mint_user_key(
-    request: Request,
     session_info: Union[dict, None] = Depends(read_authorization_header),
 ):
     if session_info:
@@ -179,12 +180,12 @@ def callback(
         organizations = []
 
     # encode the token
-    token = jwt_encode_user_data(
-        dict(orgs=[org["login"].lower() for org in organizations], **u)
-    )
+    claims = dict(orgs=[org["login"].lower() for org in organizations], **u)
+    token = jwt_encode_user_data(claims)
 
     if state.get("device"):
         DEVICE_CODES[state["device_code"]]["token"] = token
+        DEVICE_CODES[state["device_code"]]["claims"] = claims
         return "/login/device/success"
 
     else:
@@ -249,7 +250,7 @@ def init_device_code(
     background_tasks.add_task(
         delete_device_code_after, device_code, AUTH_CODE_EXPIRATION
     )
-    DEVICE_CODES[device_code] = {"token": None, "client_host": request.client.host}
+    DEVICE_CODES[device_code] = {"token": None, "client_host": client_ip(request)}
 
     return InitializeDeviceCodeResponse(
         device_code=device_code,
@@ -288,20 +289,57 @@ def return_token(
     """
     Request token from PEPhub by passing device code in Header.
     """
-    client_host = request.client.host
+    client_host = client_ip(request)
 
     if device_code in DEVICE_CODES.keys():
         if DEVICE_CODES.get(device_code).get("token"):
             if DEVICE_CODES[device_code].get("client_host") == client_host:
                 token = DEVICE_CODES[device_code].get("token")
+                claims = DEVICE_CODES[device_code].get("claims")
                 DEVICE_CODES.pop(device_code)
-                return JWTDeviceTokenResponse(jwt_token=token)
+                refresh = refresh_store.issue(claims) if claims else None
+                return JWTDeviceTokenResponse(jwt_token=token, refresh_token=refresh)
             else:
                 raise HTTPException(status_code=401, detail="Incorrect host")
         else:
             raise HTTPException(status_code=401, detail="User didn't log in")
     else:
         raise HTTPException(status_code=400, detail="Item not found")
+
+
+@auth.post("/token/refresh")
+def refresh_token(body: RefreshTokenRequest):
+    """
+    Exchange a device-login refresh token for a new JWT and a new refresh
+    token. The old refresh token stops working (rotation); presenting it again
+    more than a few seconds later revokes the whole chain.
+    """
+    result = refresh_store.rotate(body.refresh_token)
+    if result is None:
+        raise HTTPException(status_code=401, detail="Invalid refresh token")
+    claims, new_refresh = result
+    return RefreshTokenResponse(
+        jwt_token=jwt_encode_user_data(claims),
+        refresh_token=new_refresh,
+    )
+
+
+@auth.post("/token/revoke")
+def revoke_refresh_token(body: RefreshTokenRequest):
+    """Revoke a refresh token (and its rotation chain)."""
+    refresh_store.revoke(body.refresh_token)
+    return JSONResponse({"message": "Revoked."}, status_code=202)
+
+
+@auth.delete("/token/refresh")
+def revoke_all_refresh_tokens(
+    session_info: Union[dict, None] = Depends(read_authorization_header),
+):
+    """Revoke every refresh token of the signed-in user."""
+    if not session_info:
+        raise HTTPException(status_code=401, detail="Invalid token")
+    n = refresh_store.revoke_login(session_info["login"])
+    return JSONResponse({"revoked": n}, status_code=202)
 
 
 @auth.get("/login/success")

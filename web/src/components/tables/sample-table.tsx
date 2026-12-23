@@ -71,8 +71,6 @@ export const SampleTable = (props: Props) => {
   //   readOnly: header === 'ph_id' || readOnly
   // }));
 
-  const numColumns = data.length > 0 ? data[0].length : 0;
-
   const ph_id_col = data[0].indexOf('ph_id');
   let sampleTableIndexCol = 0;
   if (sampleTableIndex) {
@@ -162,7 +160,10 @@ export const SampleTable = (props: Props) => {
           } else {
             td.style.fontWeight = 'normal';
           }
-          td.innerHTML = `<div class="truncated">${value || ''}</div>`;
+          const cell = document.createElement('div');
+          cell.className = 'truncated';
+          cell.textContent = value ?? '';
+          td.replaceChildren(cell);
           td.addEventListener('click', function (event) {
             const innerDiv = td.querySelector('.truncated');
             if (innerDiv && event.target === innerDiv) {
@@ -172,7 +173,7 @@ export const SampleTable = (props: Props) => {
         }}
         hiddenColumns={{
           indicators: true,
-          columns: ph_id_col === -1 ? [] : [numColumns - 1],
+          columns: ph_id_col === -1 ? [] : [ph_id_col],
         }}
         dropdownMenu={true}
         minCols={2}

@@ -22,7 +22,7 @@ RUN uv pip install -r requirements/requirements-all.txt --no-cache-dir --system
 
 # In-process embedding models (EMBEDDING_MODE=local, the default).
 # Build with `--build-arg LOCAL_EMBED=false` for a slim image that only
-# supports EMBEDDING_MODE=tei (embeddings from a TEI server).
+# supports EMBEDDING_MODE=remote (embeddings from an embedding server).
 ARG LOCAL_EMBED=true
 RUN if [ "$LOCAL_EMBED" = "true" ]; then \
         uv pip install torch --index-url https://download.pytorch.org/whl/cpu --system && \

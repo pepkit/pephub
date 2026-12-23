@@ -1,5 +1,5 @@
 line-length = 88
-extend-exclude = ["web", "docs"]
+extend-exclude = ["web", "docs", "pephub/_vendor"]
 
 [lint]
 select = ["E", "F", "I"]

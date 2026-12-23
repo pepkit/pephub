@@ -1,3 +1,5 @@
+import { authHeader } from './auth-header';
+
 const API_HOST = import.meta.env.VITE_API_HOST || '';
 
 export const downloadZip = (namespace: string, project: string, tag: string, jwt: string | undefined | null) => {
@@ -6,7 +8,7 @@ export const downloadZip = (namespace: string, project: string, tag: string, jwt
     method: 'GET',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${jwt || ' IMNOTAUTHORIZED'}`,
+      ...authHeader(jwt),
     },
   })
     .then((res) => res.blob())
@@ -32,7 +34,7 @@ export const downloadHistoryZip = (
     method: 'GET',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${jwt || ' IMNOTAUTHORIZED'}`,
+      ...authHeader(jwt),
     },
   })
     .then((res) => res.blob())

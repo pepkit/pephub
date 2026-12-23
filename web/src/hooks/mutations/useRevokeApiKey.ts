@@ -23,7 +23,7 @@ export const useRevokeApiKey = () => {
       return revokeApiKey(jwt, rq.lastFiveChars);
     },
     onSuccess: () => {
-      toast.success('API key successfully revoked.');
+      toast.success('Access token revoked.');
       queryClient.invalidateQueries({
         queryKey: [user.login, 'api-keys'],
       });
