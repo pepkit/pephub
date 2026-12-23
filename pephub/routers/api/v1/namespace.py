@@ -268,12 +268,16 @@ def upload_raw_pep(
 
     # Overwriting a project that is already a POP must not quietly turn it back
     # into an ordinary PEP, so keep the stored flag unless one was sent.
+    # Namespaces and names are stored lowercase, so look it up that way.
     if pop is None:
         pop = False
-        if overwrite:
+        if overwrite and name:
             try:
                 existing = agent.annotation.get(
-                    namespace, name, tag, admin=[namespace]
+                    namespace.lower(),
+                    name.lower(),
+                    tag,
+                    admin=[namespace.lower()],
                 ).results
                 if existing:
                     pop = bool(existing[0].pop)
@@ -298,9 +302,9 @@ def upload_raw_pep(
             status_code=400,
         )
 
-    # pepdbagent drops the POP flag when it overwrites an existing project
-    # (pepdbagent `create` does not pass `pop` on to `_overwrite`), so set it
-    # again here.
+    # pepdbagent before 0.13.2 drops the POP flag when it overwrites an existing
+    # project (its `create` does not pass `pop` on to `_overwrite`), so set it
+    # again here. Harmless on 0.13.2 and later, which keeps the flag itself.
     if pop:
         agent.project.update(
             update_dict={"pop": True},
