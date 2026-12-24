@@ -910,7 +910,7 @@ def zip_view_of_the_view(
             name=project,
             view_name=view,
             tag=tag,
-            raw=False,
+            raw=True,
         )
     )
 

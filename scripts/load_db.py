@@ -1,7 +1,7 @@
 import argparse
 import os
 
-import peppy
+import peprs
 from pepdbagent import PEPDatabaseAgent as Connection
 from tqdm import tqdm
 from utils import extract_project_file_name, is_valid_namespace, is_valid_project
@@ -95,7 +95,7 @@ for namespace in tqdm(os.listdir(FILE_PATH), desc="Uploading repository", leave=
             print(f"Uploading: {path_to_proj}")
             if is_valid_project(path_to_proj):
                 try:
-                    project_dict = peppy.Project(
+                    project_dict = peprs.Project(
                         f"{path_to_proj}/{extract_project_file_name(path_to_proj)}"
                     )
                     pagent.project.create(

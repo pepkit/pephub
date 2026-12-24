@@ -47,7 +47,7 @@ def zip_pep(project: Dict[str, Any]) -> Response:
     """
     Zip a project up to download
 
-    :param project: peppy project to zip
+    :param project: raw project dict to zip
     """
 
     content_to_zip = {}
@@ -60,6 +60,8 @@ def zip_pep(project: Dict[str, Any]) -> Response:
             project[SAMPLE_RAW_DICT_KEY]
         ).to_csv(index=False)
 
+    # A view comes without subsamples, and its config must not name their tables
+    project.setdefault(SUBSAMPLE_RAW_DICT_KEY, [])
     if project[SUBSAMPLE_RAW_DICT_KEY] is not None:
         if not isinstance(project[SUBSAMPLE_RAW_DICT_KEY], list):
             config[CFG_SUBSAMPLE_TABLE_KEY] = ["subsample_table1.csv"]
@@ -189,7 +191,7 @@ def find_csv_file_in_file_list(files: List[UploadFile]) -> Union[UploadFile, Non
 def parse_user_file_upload(files: List[UploadFile]) -> UploadFile:
     """
     Parse through files upload by a user and return the UploadFile object
-    that should be used to instantiate a peppy.Project instance.
+    that should be used to instantiate a peprs.Project instance.
 
     ```mermaid
     graph TD;
