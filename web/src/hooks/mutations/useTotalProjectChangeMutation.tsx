@@ -11,6 +11,7 @@ type TotalProjectChangeMutationProps = {
   config?: string;
   samples?: Sample[];
   subsamples?: Sample[];
+  baseVersion?: string;
 };
 
 export const useTotalProjectChangeMutation = (namespace: string, project: string, tag: string) => {
@@ -53,6 +54,32 @@ export const useTotalProjectChangeMutation = (namespace: string, project: string
     onError: (err: AxiosError) => {
       // extract out error message if it exists, else unknown
       const errorMessage = extractErrorMessage(err);
+      // A 409 means someone else saved first. It is the one error worth
+      // re-reading, and the edits on screen are still unsaved, so give it a
+      // longer, dismissible toast instead of one that vanishes in 5 seconds.
+      if (err.response?.status === 409) {
+        toast(
+          (t) => (
+            <div className="my-1">
+              <p>
+                <strong>The project could not be saved.</strong>
+              </p>
+              <p>{errorMessage}</p>
+              <button
+                className="btn btn-sm btn-danger float-end mt-3"
+                onClick={() => toast.dismiss(t.id)}
+              >
+                Dismiss
+              </button>
+            </div>
+          ),
+          {
+            duration: 16000,
+            position: 'top-center',
+          },
+        );
+        return;
+      }
       toast.error(`${errorMessage}`, {
         duration: 5000,
       });

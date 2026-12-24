@@ -2,6 +2,15 @@
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) and [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) format.
 
+## [0.18.1] - 23-12-2026
+- Requires pepdbagent 0.13.2, which fixes older project versions losing rows or failing to open. Restoring an older version of a project is safe again
+- A version saved before that fix, which cannot be rebuilt from what was stored, now says so plainly instead of failing with a server error. Opening one used to show a project with samples quietly missing, and restoring it deleted the rest. The project's current version is unaffected
+- Forking a PEP now respects the Private switch and the description you type. A fork of a public project was created public even when Private was switched on, and the description was always copied from the original
+- A fork of a private project stays private, and the reply and the fork window now say so, rather than leaving you thinking you made a public copy
+- Forking without a name or a tag now keeps the original project's name and uses the `default` tag, and the reply reports the name and tag as they were stored. **API clients:** forking `ns/project:v2` with no `fork_tag` now gives `you/project:default`, where before it kept `v2`
+- Saving a project now refuses, with a message, when it has changed since you opened it, instead of quietly undoing the newer work. The website sends the version it loaded; API clients can send `base_version` to get the same protection
+- Uploading over an existing POP no longer turns it back into an ordinary PEP
+
 ## [0.18.0] - 22-12-2026
 - `EMBEDDING_MODE=tei` is renamed to `EMBEDDING_MODE=remote`; the old name no longer works. New settings `EMBEDDING_TIMEOUT` and `EMBEDDING_QUERY_TIMEOUT` limit how long PEPhub waits for the embedding server
 - Search embeddings go through one shared client, `pephub/_vendor/embedclient`, in both modes

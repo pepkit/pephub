@@ -182,6 +182,18 @@ export const getProjectConfig = (
   }
 };
 
+export type ForkResponse = {
+  namespace: string;
+  project_name: string;
+  tag: string;
+  registry_path: string;
+  is_private: boolean;
+  // True when the fork was kept private because the project it came from is
+  // private, even though public was asked for.
+  forced_private: boolean;
+  message: string;
+};
+
 export const forkProject = (
   namespace: string | undefined,
   projectName: string | undefined,
@@ -192,32 +204,36 @@ export const forkProject = (
     forkName,
     forkTag,
     forkDescription,
+    forkIsPrivate,
   }: {
     forkTo: string;
     forkName: string;
     forkTag: string | undefined;
     forkDescription: string | undefined;
+    forkIsPrivate?: boolean;
   },
 ) => {
   const url = `${API_BASE}/projects/${namespace}/${projectName}/forks?tag=${tag}`;
   if (!token) {
     return axios
-      .post(url, {
+      .post<ForkResponse>(url, {
         fork_to: forkTo,
         fork_name: forkName,
         fork_tag: forkTag || 'default',
-        fork_description: forkDescription || '',
+        fork_description: forkDescription ?? '',
+        is_private: forkIsPrivate ?? false,
       })
       .then((res) => res.data);
   } else {
     return axios
-      .post(
+      .post<ForkResponse>(
         url,
         {
           fork_to: forkTo || namespace,
           fork_name: forkName || projectName,
           fork_tag: forkTag || 'default',
-          fork_description: forkDescription || '',
+          fork_description: forkDescription ?? '',
+          is_private: forkIsPrivate ?? false,
         },
         { headers: authHeader(token) },
       )
@@ -295,10 +311,16 @@ export const editTotalProject = (
     config?: string;
     samples?: Sample[];
     subsamples?: Sample[];
+    // the project version this edit started from; the server refuses the save
+    // if the project has changed since
+    baseVersion?: string;
   },
 ) => {
   const url = `${API_BASE}/projects/${namespace}/${projectName}?tag=${tag}`;
   let requestBody = {};
+  if (data.baseVersion) {
+    requestBody = { ...requestBody, base_version: data.baseVersion };
+  }
   if (data.config) {
     requestBody = { ...requestBody, project_config_yaml: data.config };
   }

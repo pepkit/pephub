@@ -11,6 +11,7 @@ from fastapi.exceptions import HTTPException
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from pepdbagent import PEPDatabaseAgent
 from pepdbagent.exceptions import (
+    HistoryBrokenError,
     HistoryNotFoundError,
     ProjectNotFoundError,
     ProjectUniqueNameError,
@@ -123,6 +124,27 @@ def get_a_pep(
         raise HTTPException(500, "Unexpected project error!")
 
 
+def _project_version(
+    agent: PEPDatabaseAgent,
+    namespace: str,
+    name: str,
+    tag: Optional[str],
+    admins: Optional[list],
+) -> Optional[str]:
+    """A token that identifies the stored version of a project.
+
+    `last_update_date` is used, and not the project digest: pepdbagent only
+    recomputes the digest when a project is created or overwritten, so the
+    digest does not change when a project is updated through this endpoint,
+    and a guard built on it would never fire.
+    """
+    return (
+        agent.annotation.get(namespace, name, tag, admin=admins)
+        .results[0]
+        .last_update_date
+    )
+
+
 @project.patch(
     "",
     summary="Update a PEP",
@@ -152,6 +174,30 @@ def update_pep(
             status_code=401,
         )
 
+    # `base_version` is the version of the project the caller's copy was loaded
+    # with. If the project has changed since, the caller would overwrite work
+    # it never saw, so refuse instead.
+    if updated_project.base_version:
+        try:
+            current_version = _project_version(
+                agent, namespace, project, tag, list_of_admins
+            )
+        except (ProjectNotFoundError, IndexError):
+            raise HTTPException(
+                detail=f"PEP '{namespace}/{project}:{tag}' does not exist in database.",
+                status_code=404,
+            )
+        if current_version != updated_project.base_version:
+            raise HTTPException(
+                detail=(
+                    "This project changed since you opened it, so saving would "
+                    "undo those changes. Reload the project to see the current "
+                    "version. Your unsaved edits here will be lost, so copy "
+                    "anything you still need first."
+                ),
+                status_code=409,
+            )
+
     # run the validation if either the sample table or project config is updated
     if any(
         [
@@ -166,7 +212,12 @@ def update_pep(
 
     update_dict = updated_project.model_dump(
         exclude_unset=True,
-        exclude={"sample_table", "project_config_yaml", "subsample_tables"},
+        exclude={
+            "sample_table",
+            "project_config_yaml",
+            "subsample_tables",
+            "base_version",
+        },
     )
     if new_project:
         update_dict.update(project=new_project)
@@ -187,11 +238,19 @@ def update_pep(
     # fetch latest name and tag
     tag = updated_project.tag or tag
 
+    # The version of what is now stored, so an open editor can keep saving
+    # without reloading the whole project.
+    try:
+        new_version = _project_version(agent, namespace, new_name, tag, list_of_admins)
+    except (ProjectNotFoundError, IndexError):
+        new_version = None
+
     return JSONResponse(
         content={
             "message": "PEP updated",
             "registry": f"{namespace}/{new_name}:{tag}",
             "api_endpoint": f"/api/v1/namespaces/{namespace}/{new_name}?tag={tag}",
+            "version": new_version,
             "project": updated_project.model_dump(),
         },
         status_code=202,
@@ -622,18 +681,40 @@ def fork_pep_to_namespace(
     fork_request: ForkRequest,
     proj_annotation: AnnotationModel = Depends(get_project_annotation),
     agent: PEPDatabaseAgent = Depends(get_db),
-    description: Optional[str] = "",
-    private: Optional[bool] = False,
+    description: Optional[str] = None,
+    private: Optional[bool] = None,
 ):
     """
     Fork a project for a particular namespace you have write access to.
 
     Don't know your namespace and/project? Log in to see.
 
+    The fork's name, tag, description and privacy come from the request body.
+    `description` and `private` are also accepted as query parameters, for
+    older clients; the body wins when both are given.
     """
     fork_to = fork_request.fork_to
-    fork_name = fork_request.fork_name
-    fork_tag = fork_request.fork_tag
+    # Names and tags are stored lowercase, so report back what was stored.
+    fork_name = (fork_request.fork_name or proj_annotation.name).lower()
+    fork_tag = (fork_request.fork_tag or DEFAULT_TAG).lower()
+
+    fork_description = fork_request.fork_description
+    if fork_description is None:
+        fork_description = description
+    if fork_description is None:
+        fork_description = proj_annotation.description
+
+    fork_is_private = fork_request.is_private
+    if fork_is_private is None:
+        fork_is_private = private
+    asked_for_private = bool(fork_is_private)
+    # A fork of a private project stays private, whatever was asked for: making
+    # it public here would publish a project its owner kept private. The reply
+    # reports the privacy the fork actually got, so a caller who asked for
+    # public is told it was kept private instead.
+    fork_is_private = asked_for_private or bool(proj_annotation.is_private)
+    forced_private = fork_is_private and not asked_for_private
+
     try:
         agent.project.fork(
             original_namespace=proj_annotation.namespace,
@@ -642,8 +723,8 @@ def fork_pep_to_namespace(
             fork_namespace=fork_to,
             fork_name=fork_name,
             fork_tag=fork_tag,
-            description=description or proj_annotation.description,
-            private=private or proj_annotation.is_private,
+            description=fork_description,
+            private=fork_is_private,
         )
 
     except ProjectUniqueNameError as _:
@@ -652,12 +733,22 @@ def fork_pep_to_namespace(
             detail=f"Project '{fork_to}/{fork_name}:{fork_tag}' already exists in namespace",
         )
 
+    message = "PEP forked"
+    if forced_private:
+        message = (
+            "PEP forked, and kept private because the project it was forked "
+            "from is private"
+        )
+
     return JSONResponse(
         content={
             "namespace": fork_to,
             "project_name": fork_name,
             "tag": fork_tag,
             "registry_path": f"{fork_to}/{fork_name}:{fork_tag}",
+            "is_private": fork_is_private,
+            "forced_private": forced_private,
+            "message": message,
         },
         status_code=202,
     )
@@ -1023,6 +1114,20 @@ def get_project_history_by_id(
             status_code=404,
             detail=f"History '{history_id}' not found in project '{namespace}/{project}:{tag}'",
         )
+    except HistoryBrokenError:
+        # Some versions saved before pepdbagent 0.13.2 did not record enough to
+        # be rebuilt. Opening one used to give a project with samples quietly
+        # missing, and restoring it deleted the rest, so pepdbagent now refuses.
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"Version '{history_id}' of '{namespace}/{project}:{tag}' cannot "
+                "be opened. It was saved before a bug in how PEPhub recorded "
+                "history was fixed, and too little was stored to rebuild it. "
+                "The current version of the project is unaffected, and newer "
+                "versions can still be opened and restored."
+            ),
+        )
 
 
 @project.delete(
@@ -1110,6 +1215,20 @@ def restore_project_history_by_id(
             status_code=404,
             detail=f"History '{history_id}' not found in project '{namespace}/{project}:{tag}'",
         )
+    except HistoryBrokenError:
+        # Some versions saved before pepdbagent 0.13.2 did not record enough to
+        # be rebuilt. Opening one used to give a project with samples quietly
+        # missing, and restoring it deleted the rest, so pepdbagent now refuses.
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"Version '{history_id}' of '{namespace}/{project}:{tag}' cannot "
+                "be opened. It was saved before a bug in how PEPhub recorded "
+                "history was fixed, and too little was stored to rebuild it. "
+                "The current version of the project is unaffected, and newer "
+                "versions can still be opened and restored."
+            ),
+        )
 
 
 @project.get(
@@ -1153,6 +1272,20 @@ def get_zip_snapshot(
         raise HTTPException(
             status_code=404,
             detail=f"History '{history_id}' not found in project '{namespace}/{project}:{tag}'",
+        )
+    except HistoryBrokenError:
+        # Some versions saved before pepdbagent 0.13.2 did not record enough to
+        # be rebuilt. Opening one used to give a project with samples quietly
+        # missing, and restoring it deleted the rest, so pepdbagent now refuses.
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"Version '{history_id}' of '{namespace}/{project}:{tag}' cannot "
+                "be opened. It was saved before a bug in how PEPhub recorded "
+                "history was fixed, and too little was stored to rebuild it. "
+                "The current version of the project is unaffected, and newer "
+                "versions can still be opened and restored."
+            ),
         )
 
 
