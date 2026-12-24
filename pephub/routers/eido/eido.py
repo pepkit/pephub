@@ -14,8 +14,9 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from ...dependencies import DEFAULT_TAG, get_db, get_namespace_access_list
-from ...helpers import load_uploaded_project
+from ...helpers import load_uploaded_project, load_user_yaml
 from ...telltale_app import dead_end
+from .schema_safety import write_safe_schema
 
 schemas_url = "https://schema.databio.org/list.json"
 schemas_to_test = requests.get(schemas_url).json()
@@ -124,7 +125,7 @@ def validate(
         )
 
         try:
-            schema = agent.schema.get(
+            schema_dict = agent.schema.get(
                 namespace=schema_namespace,
                 name=schema_name,
                 version=(
@@ -133,26 +134,19 @@ def validate(
                     else LATEST_SCHEMA_VERSION
                 ),
             )
-            yaml_string = yaml.dump(schema)
-
         except SchemaDoesNotExistError:
             raise HTTPException(
                 status_code=404,
                 detail={"error": "Schema not found."},
             )
 
-        # save schema string to temp file
-        with tempfile.NamedTemporaryFile(mode="w", delete=False) as yaml_file:
-            yaml_file.write(yaml_string)
-            schema_dict = yaml_file.name
-    elif schema_file is not None:
-        contents = schema_file.file.read()
-        schema_dict = yaml.safe_load(contents)
     else:
-        # parse the schema string directly; peprs.eido has no read_schema /
+        # parse the schema directly; peprs.eido has no read_schema /
         # EidoSchemaInvalidError, so any parse failure is reported as a schema error.
         try:
-            schema_dict = yaml.safe_load(schema)
+            schema_dict = load_user_yaml(
+                schema if schema_file is None else schema_file.file.read()
+            )
             if not isinstance(schema_dict, dict):
                 raise ValueError("Schema must parse to a YAML mapping")
         except Exception as e:
@@ -163,10 +157,8 @@ def validate(
 
     # validate project
     try:
-        validate_project(
-            p,
-            schema_dict,
-        )
+        with tempfile.TemporaryDirectory() as dirpath:
+            validate_project(p, write_safe_schema(schema_dict, dirpath, agent))
 
     # while we catch this, its still a 200 response since we want to
     # return the validation errors
