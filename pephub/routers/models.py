@@ -13,6 +13,11 @@ class ProjectOptional(UpdateItems):
     sample_table: Optional[List[dict]] = None
     project_config_yaml: Optional[str] = None
     subsample_tables: Optional[List[List[dict]]] = None
+    # The project version the editor loaded, as `last_update_date` reports it.
+    # Sent back on save so a stale editor cannot overwrite a newer version of
+    # the project. Not the project digest: the digest covers only the sample
+    # table, and pepdbagent does not recompute it on update.
+    base_version: Optional[str] = None
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -45,9 +50,11 @@ class TokenExchange(BaseModel):
 
 class ForkRequest(BaseModel):
     fork_to: str
-    fork_name: str
+    # Left out, the fork keeps the original project's name and tag.
+    fork_name: Optional[str] = None
     fork_tag: Optional[str] = None
     fork_description: Optional[str] = None
+    is_private: Optional[bool] = None
 
 
 class FavoriteRequest(BaseModel):

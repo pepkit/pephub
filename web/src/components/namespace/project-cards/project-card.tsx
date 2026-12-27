@@ -115,6 +115,7 @@ export const ProjectCard: FC<Props> = ({ project }) => {
         project={project.name}
         namespace={project.namespace}
         tag={project.tag}
+        sourceIsPrivate={project.is_private}
       />
       <DeletePEPModal
         show={showDeletePEPModal}

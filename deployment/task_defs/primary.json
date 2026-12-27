@@ -19,59 +19,55 @@
       ],
       "secrets": [
         {
-          "valueFrom": "POSTGRES_HOST_AWS",
+          "valueFrom": "arn:aws:ssm:us-east-1:235728444054:parameter/yeti/pephub/POSTGRES_HOST",
           "name": "POSTGRES_HOST"
         },
         {
-          "valueFrom": "HF_TOKEN",
-          "name": "HF_TOKEN"
-        },
-        {
-          "valueFrom": "PEPHUB_POSTGRES_DB",
+          "valueFrom": "arn:aws:ssm:us-east-1:235728444054:parameter/yeti/pephub/POSTGRES_DB",
           "name": "POSTGRES_DB"
         },
         {
-          "valueFrom": "PEPHUB_POSTGRES_PASSWORD",
+          "valueFrom": "arn:aws:ssm:us-east-1:235728444054:parameter/yeti/pephub/POSTGRES_PASSWORD",
           "name": "POSTGRES_PASSWORD"
         },
         {
-          "valueFrom": "PEPHUB_POSTGRES_USER",
+          "valueFrom": "arn:aws:ssm:us-east-1:235728444054:parameter/yeti/pephub/POSTGRES_USER",
           "name": "POSTGRES_USER"
         },
         {
-          "valueFrom": "PEPHUB_GH_CLIENT_ID",
+          "valueFrom": "arn:aws:ssm:us-east-1:235728444054:parameter/yeti/pephub/GH_CLIENT_ID",
           "name": "GH_CLIENT_ID"
         },
         {
-          "valueFrom": "PEPHUB_GH_CLIENT_SECRET",
+          "valueFrom": "arn:aws:ssm:us-east-1:235728444054:parameter/yeti/pephub/GH_CLIENT_SECRET",
           "name": "GH_CLIENT_SECRET"
         },
         {
-          "valueFrom": "PEPHUB_GH_REDIRECT_URI",
+          "valueFrom": "arn:aws:ssm:us-east-1:235728444054:parameter/yeti/pephub/REDIRECT_URI",
           "name": "REDIRECT_URI"
         },
         {
-          "valueFrom": "PEPHUB_BASE_URI",
+          "valueFrom": "arn:aws:ssm:us-east-1:235728444054:parameter/yeti/pephub/BASE_URI",
           "name": "BASE_URI"
         },
         {
-          "valueFrom": "QDRANT_HOST",
+          "valueFrom": "arn:aws:ssm:us-east-1:235728444054:parameter/yeti/pephub/QDRANT_HOST",
           "name": "QDRANT_HOST"
         },
         {
-          "valueFrom": "QDRANT_PORT",
+          "valueFrom": "arn:aws:ssm:us-east-1:235728444054:parameter/yeti/pephub/QDRANT_PORT",
           "name": "QDRANT_PORT"
         },
         {
-          "valueFrom": "QDRANT_ENABLED",
+          "valueFrom": "arn:aws:ssm:us-east-1:235728444054:parameter/yeti/pephub/QDRANT_ENABLED",
           "name": "QDRANT_ENABLED"
         },
         {
-          "valueFrom": "QDRANT_COLLECTION",
+          "valueFrom": "arn:aws:ssm:us-east-1:235728444054:parameter/yeti/pephub/QDRANT_COLLECTION",
           "name": "QDRANT_COLLECTION"
         },
         {
-          "valueFrom": "QDRANT_API_KEY",
+          "valueFrom": "arn:aws:ssm:us-east-1:235728444054:parameter/yeti/pephub/QDRANT_API_KEY",
           "name": "QDRANT_API_KEY"
         },
         {
