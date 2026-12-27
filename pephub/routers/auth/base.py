@@ -17,7 +17,6 @@ from ...const import (
     AUTH_CODE_EXPIRATION,
     BASE_TEMPLATES_PATH,
     CALLBACK_ENDPOINT,
-    JWT_SECRET,
 )
 from ...dependencies import (
     generate_random_auth_code,
@@ -267,7 +266,6 @@ def login_device(device_code: str):
     """
     if device_code in DEVICE_CODES:
         state = {
-            "secret": JWT_SECRET,
             "device_code": device_code,
             "device": True,
         }
