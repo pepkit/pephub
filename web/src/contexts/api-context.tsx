@@ -2,6 +2,7 @@ import axios, { AxiosError, AxiosInstance } from 'axios';
 import React, { createContext, useContext, useEffect, useMemo } from 'react';
 import toast from 'react-hot-toast';
 
+import { reportRequestFailed, setTelltaleToken, telltaleHeaders } from '../telltale';
 import { authHeader } from '../utils/auth-header';
 import { useSession } from './session-context';
 
@@ -18,13 +19,25 @@ const ApiContext = createContext<{
 
 export const ApiProvider = ({ children }: ProviderProps) => {
   const { jwt } = useSession();
-  const axiosInstance = useMemo(() => axios.create({ baseURL: VITE_API_HOST, headers: authHeader(jwt) }), [jwt]);
+  const axiosInstance = useMemo(
+    // The telltale headers say this call came from the web app, and group one
+    // visit's calls. The vendored wrapFetch adds them to plain fetch calls.
+    () => axios.create({ baseURL: VITE_API_HOST, headers: { ...authHeader(jwt), ...telltaleHeaders() } }),
+    [jwt],
+  );
+
+  // Telltale sends feedback and error reports with the same sign-in.
+  useEffect(() => setTelltaleToken(jwt), [jwt]);
 
   // One handler for every call, on this instance and on the global axios
   // (several files in api/ call the global one).
   useEffect(() => {
     const onError = (error: AxiosError) => {
       const status = error.response?.status;
+      if (!error.response && error.code !== 'ERR_CANCELED') {
+        // No answer at all. A 4xx or 5xx is the server's to record, not ours.
+        reportRequestFailed(error.config?.method || 'get', error.config?.url || '');
+      }
       if (status === 429) {
         const wait = error.response?.headers['retry-after'];
         const message = jwt

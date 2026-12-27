@@ -14,6 +14,7 @@ from peprs.eido import EidoValidationError, validate_config, validate_project
 from ....dependencies import (
     get_db,
 )
+from ....helpers import load_user_yaml
 
 _LOGGER = logging.getLogger(__name__)
 DEFAULT_SCHEMA_NAMESPACE = "databio"
@@ -38,8 +39,8 @@ def verify_updated_project(updated_project) -> peprs.Project:
         )
 
     try:
-        yaml_dict = yaml.safe_load(updated_project.project_config_yaml)
-    except yaml.scanner.ScannerError as e:
+        yaml_dict = load_user_yaml(updated_project.project_config_yaml)
+    except yaml.YAMLError as e:
         raise HTTPException(
             status_code=400,
             detail=f"Could not parse provided yaml. Error: {e}",

@@ -98,6 +98,42 @@
         {
           "name": "PEPHUB_LIMITS_MODE",
           "value": "enforce"
+        },
+        {
+          "name": "TELLTALE_DB_URL",
+          "value": "app"
+        },
+        {
+          "name": "TELLTALE_ENV",
+          "value": "dev"
+        },
+        {
+          "name": "TELLTALE_REPO",
+          "value": "pepkit/pephub"
+        },
+        {
+          "name": "TELLTALE_REPO_PRIVATE",
+          "value": "false"
+        },
+        {
+          "name": "TELLTALE_PRIVATE_DATA",
+          "value": "true"
+        },
+        {
+          "name": "TELLTALE_ANON_CONTACT",
+          "value": "false"
+        },
+        {
+          "name": "TELLTALE_PORTAL_ISSUER",
+          "value": "https://lab.databio.org"
+        },
+        {
+          "name": "TELLTALE_PROXY_HOPS",
+          "value": "1"
+        },
+        {
+          "name": "TELLTALE_ADMINS",
+          "value": "nsheff"
         }
       ],
       "resourceRequirements": null,

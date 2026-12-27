@@ -1,3 +1,6 @@
 node_modules/
 dist/
 .prettierrc.js
+
+# Copied in by telltale's scripts/vendor.sh; never edited here.
+src/vendor/telltale/

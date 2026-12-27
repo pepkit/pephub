@@ -2,6 +2,17 @@
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) and [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) format.
 
+## [0.19.0] - 27-12-2026
+- PEPhub now records what goes wrong and takes feedback, with [telltale](https://github.com/databio/telltale). **Send Feedback** is in the user menu for signed-in users; the note says who sent it, and PEPhub never asks for a contact
+- The server records errors, empty searches, failed validations, rejected uploads and slow requests, by route and never by full URL, and keeps a project's name out of every record. It is off unless `TELLTALE_DB_URL` is set, and it never changes a response. See [server settings](developer/server-settings.md#usage-and-feedback-telltale)
+- The website reports its own script errors, crashed pages and requests that got no answer, as route patterns rather than URLs
+- Requires peprs 0.4.0. Sample names are now always text: `007` keeps its zeros, and a project whose sample names are all numbers can be validated and saved again. **API clients:** a sample named `1` now comes back as `"1"`. Projects saved earlier change the next time they are saved, and zeros they already lost do not come back
+- More PEPs load instead of failing with a server error: configs with no `pep_version`, `append` and `imply` with numbers or true/false (samples get them as text), and `derive` naming a missing column
+- A schema used for validation can import only schemas saved on PEPhub or on schema.databio.org
+- Validation no longer looks for the files a schema lists under `tangible` or `files`, because PEPhub does not have a project's files
+- Downloading a view as a zip works again
+- Includes security fixes. Everyone running their own PEPhub should upgrade
+
 ## [0.18.1] - 23-12-2026
 - Requires pepdbagent 0.13.2, which fixes older project versions losing rows or failing to open. Restoring an older version of a project is safe again
 - A version saved before that fix, which cannot be rebuilt from what was stored, now says so plainly instead of failing with a server error. Opening one used to show a project with samples quietly missing, and restoring it deleted the rest. The project's current version is unaffected

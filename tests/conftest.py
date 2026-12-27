@@ -2,11 +2,23 @@
 
 pephub.dependencies opens a database connection at import. Without a database
 the connection is faked, and the tests that need a real one are skipped.
+
+Telltale is turned on for the whole run, in a throwaway SQLite file. Its
+settings are set here, before any test imports pephub, because
+pephub/telltale_app.py reads them at import. They are assigned, not defaulted,
+so a developer's own TELLTALE_DB_URL is never written to.
 """
 
 import os
 import socket
+import tempfile
 from unittest import mock
+
+_TELLTALE_DIR = tempfile.mkdtemp(prefix="pephub-telltale-test-")
+os.environ["TELLTALE_DB_URL"] = f"sqlite:///{_TELLTALE_DIR}/telltale.db"
+os.environ["TELLTALE_ADMINS"] = "tt-admin"
+os.environ["TELLTALE_PRIVATE_DATA"] = "true"
+os.environ["TELLTALE_FLUSH_SECONDS"] = "600"  # the tests flush when they read
 
 import pepdbagent
 import pytest

@@ -16,7 +16,8 @@ import { HelmetProvider } from 'react-helmet-async';
 // notifications
 import { Toaster } from 'react-hot-toast';
 // routing
-import { RouterProvider, createBrowserRouter, redirect } from 'react-router-dom';
+import { RouterProvider, createBrowserRouter, redirect, useRouteError } from 'react-router-dom';
+import type { RouteObject } from 'react-router-dom';
 
 import { ApiProvider } from './contexts/api-context';
 // custom contexts
@@ -31,8 +32,11 @@ import { Schema } from './pages/Schema';
 import { Browse } from './pages/Browse';
 import { SearchPage } from './pages/Search';
 import { EidoValidator } from './pages/Validator';
+import { errDetail, initTelltale, report, setRoute } from './telltale';
 
 registerAllModules();
+// Before React renders, so an error thrown while mounting is reported too.
+initTelltale();
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -44,7 +48,23 @@ const queryClient = new QueryClient({
   },
 });
 
-const router = createBrowserRouter([
+// Shown when a page crashes. The router catches an error a page throws before
+// any boundary inside the app can, so it is reported from here.
+const RouteError = () => {
+  const error = useRouteError();
+  React.useEffect(() => {
+    report('render_crash', { message: (error as Error)?.message, detail: errDetail(error) });
+  }, [error]);
+  return (
+    <div className="container py-5">
+      <h3>Something went wrong</h3>
+      <p>Sorry, this page could not be shown. It has been reported. Sign in and use Send feedback to tell us more.</p>
+      <a href="/">Back to the home page</a>
+    </div>
+  );
+};
+
+const routes: RouteObject[] = [
   {
     path: '/',
     element: <Home />,
@@ -98,7 +118,16 @@ const router = createBrowserRouter([
     path: '/schemas/:namespace/:schema',
     element: <Schema />,
   },
-]);
+];
+
+const router = createBrowserRouter(routes.map((route) => ({ ...route, errorElement: <RouteError /> })));
+
+// Which page the user is on, as a route pattern (/:namespace/:project), never
+// the real URL: a project's name can be private.
+const routePattern = (matches: { route: { path?: string } }[]) =>
+  matches.length ? matches[matches.length - 1].route.path || '/' : '/';
+setRoute(routePattern(router.state.matches));
+router.subscribe((state) => setRoute(routePattern(state.matches)));
 
 const App: React.FC = () => {
   return (

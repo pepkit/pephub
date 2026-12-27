@@ -30,7 +30,7 @@ from ....dependencies import (
     get_db,
     verify_user_can_write_namespace,
 )
-from ....helpers import download_json, download_yaml
+from ....helpers import download_json, download_yaml, load_user_yaml
 from ...models import (
     NewSchemaRecordModel,
     NewSchemaVersionModel,
@@ -130,9 +130,11 @@ def create_schema_for_namespace_by_file(
 
     schema_str = schema_file.file.read().decode("utf-8")
     try:
-        schema_dict = yaml.safe_load(schema_str)
+        schema_dict = load_user_yaml(schema_str)
     except yaml.parser.ParserError:
         schema_dict = json.loads(schema_str)
+    except yaml.YAMLError as e:
+        raise HTTPException(400, f"Could not parse the schema. Error: {e}")
 
     try:
         agent.schema.create(
@@ -384,7 +386,10 @@ def create_schema_version_file(
             pass  # Keep original value if parsing fails
 
     schema_str = schema_file.file.read().decode("utf-8")
-    schema_dict = yaml.safe_load(schema_str)
+    try:
+        schema_dict = load_user_yaml(schema_str)
+    except yaml.YAMLError as e:
+        raise HTTPException(400, f"Could not parse the schema. Error: {e}")
     schema_name = schema_name or schema_file.filename
 
     try:

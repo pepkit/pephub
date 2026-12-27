@@ -26,6 +26,8 @@ CFG_SAMPLE_TABLE_KEY = "sample_table"
 CFG_SUBSAMPLE_TABLE_KEY = "subsample_table"
 NAME_KEY = "name"
 
+MAX_UNFOLDED_YAML = 1_000_000  # characters and values, on top of the file's own size
+
 
 def jwt_encode_user_data(user_data: dict, exp: datetime = None) -> str:
     """
@@ -43,11 +45,37 @@ def jwt_encode_user_data(user_data: dict, exp: datetime = None) -> str:
     return encoded_user_data
 
 
+def load_user_yaml(text: Union[str, bytes]) -> Any:
+    """
+    Parse YAML from a user. Aliases let a tiny file stand for billions of values,
+    so refuse one that would unfold to far more than the file itself holds.
+
+    :param text: YAML text
+    :return: the parsed value
+    """
+    data = yaml.safe_load(text)
+    limit = MAX_UNFOLDED_YAML + len(text)
+    sizes = {}
+
+    def size(value: Any) -> int:
+        if not isinstance(value, (dict, list)):
+            return 1 + len(value) if isinstance(value, str) else 1
+        if id(value) not in sizes:
+            sizes[id(value)] = limit + 1  # stays this way if it contains itself
+            items = [*value, *value.values()] if isinstance(value, dict) else value
+            sizes[id(value)] = 1 + sum(size(item) for item in items)
+        return sizes[id(value)]
+
+    if size(data) > limit:
+        raise yaml.YAMLError("it repeats too much content through aliases")
+    return data
+
+
 def zip_pep(project: Dict[str, Any]) -> Response:
     """
     Zip a project up to download
 
-    :param project: peppy project to zip
+    :param project: raw project dict to zip
     """
 
     content_to_zip = {}
@@ -60,6 +88,8 @@ def zip_pep(project: Dict[str, Any]) -> Response:
             project[SAMPLE_RAW_DICT_KEY]
         ).to_csv(index=False)
 
+    # A view comes without subsamples, and its config must not name their tables
+    project.setdefault(SUBSAMPLE_RAW_DICT_KEY, [])
     if project[SUBSAMPLE_RAW_DICT_KEY] is not None:
         if not isinstance(project[SUBSAMPLE_RAW_DICT_KEY], list):
             config[CFG_SUBSAMPLE_TABLE_KEY] = ["subsample_table1.csv"]
@@ -189,7 +219,7 @@ def find_csv_file_in_file_list(files: List[UploadFile]) -> Union[UploadFile, Non
 def parse_user_file_upload(files: List[UploadFile]) -> UploadFile:
     """
     Parse through files upload by a user and return the UploadFile object
-    that should be used to instantiate a peppy.Project instance.
+    that should be used to instantiate a peprs.Project instance.
 
     ```mermaid
     graph TD;

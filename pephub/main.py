@@ -30,6 +30,10 @@ from .routers.api.v1.search import search as api_search
 from .routers.auth.base import auth as auth_router
 from .routers.eido.eido import router as eido_router
 
+# Imported here, above clear_environment(): telltale reads every TELLTALE_*
+# setting while this module is imported (see pephub/telltale_app.py).
+from .telltale_app import install as install_telltale
+
 # uvicorn and pepdbagent give their loggers their own handlers. Send their lines
 # through the root handler instead, so every line has the same format.
 for name in ("uvicorn", "uvicorn.access", "pepdbagent"):
@@ -81,6 +85,10 @@ app.include_router(api_schemas)
 app.include_router(api_groups)
 app.include_router(auth_router)
 app.include_router(eido_router)
+
+# Usage and feedback capture. After the routers and the exception handlers, so
+# it wraps them all. Its API is at /api/v1/_telltale; off without TELLTALE_DB_URL.
+install_telltale(app)
 
 
 # base
