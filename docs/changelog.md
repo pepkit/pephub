@@ -2,6 +2,10 @@
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) and [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) format.
 
+## [Unreleased]
+- New health checks, with no sign-in and no limits: `GET /health/live` says the server is up, and `GET /health/ready` says it can reach its database (200 when up, 503 when not)
+- New `GET /api/v1/service-info` says what the server is and its version, in the GA4GH service-info format
+
 ## [0.19.0] - 27-12-2026
 - PEPhub now records what goes wrong and takes feedback, with [telltale](https://github.com/databio/telltale). **Send Feedback** is in the user menu for signed-in users; the note says who sent it, and PEPhub never asks for a contact
 - The server records errors, empty searches, failed validations, rejected uploads and slow requests, by route and never by full URL, and keeps a project's name out of every record. It is off unless `TELLTALE_DB_URL` is set, and it never changes a response. See [server settings](developer/server-settings.md#usage-and-feedback-telltale)

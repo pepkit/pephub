@@ -68,3 +68,11 @@ peps
 │   │   ├── GSE101516_samples.csv
 │   │   └── GSE101516_samples.yaml
 ```
+
+### `vendor-vitals.sh`
+
+Copies the health checks (`/health/live` and `/health/ready`) from the [api-vitals](https://github.com/databio/api-vitals) repository into `pephub/_vendor/vitals`. Never edit that copy; change api-vitals and run this again.
+
+```console
+scripts/vendor-vitals.sh [path/to/api-vitals]
+```

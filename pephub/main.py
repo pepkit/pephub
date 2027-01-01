@@ -14,10 +14,13 @@ logging.getLogger("peprs").setLevel(logging.ERROR)
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from ._vendor.vitals.database import database_check
+from ._vendor.vitals.routes import Health
 from ._version import __version__ as server_v
 from .access.admit import admit
 from .access.settings import get_settings
 from .const import ALL_VERSIONS, PKG_NAME, TAGS_METADATA
+from .dependencies import agent
 from .environment import clear_environment
 from .routers.api.v1.base import api as api_base
 from .routers.api.v1.namespace import namespace as api_namespace
@@ -85,6 +88,12 @@ app.include_router(api_schemas)
 app.include_router(api_groups)
 app.include_router(auth_router)
 app.include_router(eido_router)
+
+# /health/live and /health/ready: the vendored vitals (scripts/vendor-vitals.sh).
+# Both are public and never limited (EXEMPT in pephub/access/admit.py).
+health = Health()
+health.add_ready("database", database_check(agent.connection))
+app.include_router(health.router())
 
 # Usage and feedback capture. After the routers and the exception handlers, so
 # it wraps them all. Its API is at /api/v1/_telltale; off without TELLTALE_DB_URL.

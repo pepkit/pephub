@@ -29,7 +29,15 @@ DAY = 86400
 
 #: Never limited and never need a caller. (The API reference and the OpenAPI
 #: document do not run app-wide dependencies at all.)
-EXEMPT = {"/", "/api/v1", "/api/v1/", "/api/v1/_version"}
+EXEMPT = {
+    "/",
+    "/api/v1",
+    "/api/v1/",
+    "/api/v1/_version",
+    "/api/v1/service-info",
+    "/health/live",
+    "/health/ready",
+}
 
 #: Telltale's own routes (pephub/telltale_app.py). They check who is calling
 #: themselves, with their own keys, their own per-address lockout and their own

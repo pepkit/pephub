@@ -35,7 +35,7 @@ A list returns at most 1,000 items per call and a search at most 100, and a sear
 
 ## What is not limited
 
-- `/`, `/api/v1/`, `/api/v1/_version`, the API reference (`/api/v1/docs`) and `/openapi.json`.
+- `/`, `/api/v1/`, `/api/v1/_version`, `/api/v1/service-info`, the health checks (`/health/live` and `/health/ready`), the API reference (`/api/v1/docs`) and `/openapi.json`.
 
 Sign-in routes (`/auth/...`) have strict limits of their own, per IP address, on top of the limits above.
 

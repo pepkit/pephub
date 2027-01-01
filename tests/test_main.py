@@ -15,3 +15,10 @@ client = TestClient(app)
 def test_base():
     res = client.get("/")
     assert res.status_code == 200
+
+
+def test_health_routes_need_no_caller():
+    for path in ("/health/live", "/health/ready"):
+        res = client.get(path)
+        assert res.status_code == 200, path
+        assert res.json()["status"] == "UP"

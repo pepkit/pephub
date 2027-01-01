@@ -147,6 +147,27 @@ class BaseEndpointResponseModel(VersionResponseModel):
     message: str
 
 
+class ServiceType(BaseModel):
+    group: str
+    artifact: str
+    version: str
+
+
+class Organization(BaseModel):
+    name: str
+    url: str
+
+
+class ServiceInfo(BaseModel):
+    """GA4GH service-info: what this server is."""
+
+    id: str
+    name: str
+    type: ServiceType
+    organization: Organization
+    version: str
+
+
 class SamplesResponseModel(BaseModel):
     count: int
     items: list

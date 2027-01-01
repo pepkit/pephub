@@ -46,6 +46,10 @@ def client(settings):
     def version():
         return {"v": 1}
 
+    @app.get("/health/ready")
+    def ready():
+        return {"status": "UP", "checks": []}
+
     @app.get("/api/v1/projects/geo/gse1")
     def project():
         return {"name": "gse1"}
@@ -194,3 +198,4 @@ def test_sign_in_route_limit_applies_in_report_mode(client, settings):
 def test_exempt_routes_are_never_limited(client):
     for _ in range(10):
         assert client.get("/api/v1/_version").status_code == 200
+        assert client.get("/health/ready").status_code == 200
